@@ -1,43 +1,45 @@
-"use client"
+"use client";
 
-import { SearchForm } from "./search-form"
-import { Button } from "@/components/ui/button"
-import { Separator } from "@/components/ui/separator"
-import { useSidebar } from "@/components/ui/sidebar"
-import { PanelLeftIcon } from "lucide-react"
+import { PanelLeftIcon } from "lucide-react";
+import { SearchForm } from "./search-form";
+import { ThemeToggle } from "./theme-toggle";
+import { BrandLogo } from "./brand-logo";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { useSidebar } from "@/components/ui/sidebar";
 
 export function SiteHeader() {
-  const { toggleSidebar } = useSidebar()
+  const { toggleSidebar } = useSidebar();
 
   return (
-    <header className="sticky top-0 z-50 flex w-full items-center border-b bg-background">
-      <div className="flex h-(--header-height) w-full items-center gap-2 px-4">
+    <header className="sticky top-0 z-50 flex w-full items-center border-b bg-background/95 backdrop-blur-xs">
+      <div className="flex h-(--header-height) w-full items-center gap-2 px-3 sm:px-4">
         <Button
-          className="h-8 w-8"
+          type="button"
+          className="h-8 w-8 shrink-0"
           variant="ghost"
           size="icon"
+          aria-label="Toggle sidebar"
+          title="Toggle sidebar"
           onClick={toggleSidebar}
         >
-          <PanelLeftIcon
-          />
+          <PanelLeftIcon className="size-4" />
+          <span className="sr-only">Toggle sidebar</span>
         </Button>
         <Separator
           orientation="vertical"
-          className="mr-2 data-vertical:h-4 data-vertical:self-auto"
+          className="mr-1 data-vertical:h-4 data-vertical:self-auto"
         />
-{/*        <Breadcrumb className="hidden sm:block">
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbLink href="#">Build Your Application</BreadcrumbLink>
-            </BreadcrumbItem>
-            <BreadcrumbSeparator />
-            <BreadcrumbItem>
-              <BreadcrumbPage>Data Fetching</BreadcrumbPage>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>*/}
-        <SearchForm className="w-full sm:ml-auto sm:w-auto" />
+        <BrandLogo
+          showSubtitle={false}
+          className="hidden sm:flex"
+          imgClassName="h-6"
+        />
+        <div className="ml-auto flex items-center gap-2">
+          <SearchForm className="w-36 sm:w-60" />
+          <ThemeToggle />
+        </div>
       </div>
     </header>
-  )
+  );
 }

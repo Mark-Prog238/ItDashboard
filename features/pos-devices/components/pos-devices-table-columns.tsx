@@ -1,157 +1,190 @@
-import {createColumnHelper} from "@tanstack/react-table";
-import {features} from "@/lib/table-features";
-import {Devices} from "../types"
-import {Button} from "@/components/ui/button";
-import {Pencil, Activity } from "lucide-react";
+import { createColumnHelper } from "@tanstack/react-table";
+import { Activity, Monitor, Pencil } from "lucide-react";
 import * as React from "react";
-import {TableCheckbox} from "@/lib/table-features";
-import {pingDevice} from "@/features/pos-devices/functions/pos-devices-functions-pingVnc";
-import {useDeviceDialog} from "@/features/pos-devices/stores/use-device-dialog";
+import { Button } from "@/components/ui/button";
+import { copyToClipboard } from "@/features/actions/actions-copy";
 import {
-    CopyButton,
-    CopyButtonIcon
-} from '@animate-ui/react/primitives/buttons/copy';
-import {copyToClipboard} from "@/features/actions/actions-copy";
+  openVncViewer,
+  pingDevice,
+} from "@/features/pos-devices/functions/pos-devices-functions-pingVnc";
+import { useDeviceDialog } from "@/features/pos-devices/stores/use-device-dialog";
+import { features, TableCheckbox } from "@/lib/table-features";
+import type { Devices } from "../types";
 
+const columnHelper = createColumnHelper<typeof features, Devices>();
 
-const columnHelper = createColumnHelper<typeof features, Devices>()
+export function getDeviceColumns(options?: { canEdit?: boolean }) {
+  const canEdit = options?.canEdit ?? true;
 
-// 1. Remove columnHelper.columns() and just use a standard array
-export const columns = columnHelper.columns([
-    // 1. SELECT / CHECKBOX STOLPEC
+  const baseColumns = [
     columnHelper.display({
-        id: "select",
-        header: ({ table }) => (
-            <div className="flex items-center justify-center px-1">
-                <TableCheckbox
-                    checked={table.getIsAllPageRowsSelected()}
-                    indeterminate={table.getIsSomePageRowsSelected()}
-                    onChange={table.getToggleAllPageRowsSelectedHandler()}
-                    aria-label="Izberi vse vrstice"
-                />
-            </div>
-        ),
-
-        cell: ({ row }) => (
-            <div className="flex items-center justify-center px-1">
-                <TableCheckbox
-                    checked={row.getIsSelected()}
-                    disabled={!row.getCanSelect()}
-                    indeterminate={row.getIsSomeSelected()}
-                    onChange={row.getToggleSelectedHandler()}
-                    aria-label="Izberi vrstico"
-                />
-            </div>
-        ),
-        enableSorting: false,
+      id: "select",
+      header: ({ table }) => (
+        <div className="flex items-center justify-center px-1">
+          <TableCheckbox
+            checked={table.getIsAllPageRowsSelected()}
+            indeterminate={table.getIsSomePageRowsSelected()}
+            onChange={table.getToggleAllPageRowsSelectedHandler()}
+            aria-label="Izberi vse vrstice"
+          />
+        </div>
+      ),
+      cell: ({ row }) => (
+        <div className="flex items-center justify-center px-1">
+          <TableCheckbox
+            checked={row.getIsSelected()}
+            disabled={!row.getCanSelect()}
+            indeterminate={row.getIsSomeSelected()}
+            onChange={row.getToggleSelectedHandler()}
+            aria-label="Izberi vrstico"
+          />
+        </div>
+      ),
+      enableSorting: false,
     }),
-    columnHelper.accessor('ValkirePosUnitID', {
-        header: 'ValkirePosUnitID',
-        cell: ({row}) =>{
-            const device = row.original
-            const val = device.ValkirePosUnitID as string
-            return (copyToClipboard(val))
+    columnHelper.accessor("ValkirePosUnitID", {
+      header: "ValkirePosUnitID",
+      cell: ({ row }) => {
+        const device = row.original;
+        return copyToClipboard(device.ValkirePosUnitID ?? null);
+      },
+    }),
+    columnHelper.accessor("Vehicle", {
+      header: "Vehicle",
+      cell: ({ row }) => {
+        const device = row.original;
+        return copyToClipboard(device.Vehicle ?? null);
+      },
+    }),
+    columnHelper.accessor("PosCurrentIPV4", {
+      header: "PosCurrentIPV4",
+      cell: ({ row }) => {
+        const device = row.original;
+        return copyToClipboard(device.PosCurrentIPV4 ?? null);
+      },
+    }),
+    columnHelper.accessor("FiscBusinessPremiseID", {
+      header: "FiscBusinessPremiseID",
+      cell: ({ row }) => {
+        const device = row.original;
+        return copyToClipboard(device.FiscBusinessPremiseID ?? null);
+      },
+    }),
+    columnHelper.accessor("FiscElectronicDeviceID", {
+      header: "FiscElectronicDeviceID",
+      cell: ({ row }) => {
+        const device = row.original;
+        return copyToClipboard(device.FiscElectronicDeviceID ?? null);
+      },
+    }),
+    columnHelper.accessor("PosConnectStartLast", {
+      header: "Last Connection",
+      cell: (info) => {
+        const rawDate = info.getValue();
+        if (!rawDate) {
+          return <span className="text-muted-foreground select-none">—</span>;
         }
-    }),
-
-    columnHelper.accessor('Vehicle', {
-        header: 'Vehicle',
-        cell: ({row}) =>{
-            const device = row.original
-            const val = device.Vehicle as string
-            return (copyToClipboard(val))
+        const parsed = new Date(rawDate);
+        if (Number.isNaN(parsed.getTime())) {
+          return <span className="text-muted-foreground select-none">—</span>;
         }
+        const dateTime = new Intl.DateTimeFormat("sl-SI", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        }).format(parsed);
+        return copyToClipboard(dateTime);
+      },
     }),
-    // dodamo coppy function
-    columnHelper.accessor('PosCurrentIPV4', {
-        header: 'PosCurrentIPV4',
-        cell: ({row}) =>{
-            const device = row.original
-            const val = device.PosCurrentIPV4 as string
-            return (copyToClipboard(val))
-        }
-    }),
-
-    columnHelper.accessor('FiscBusinessPremiseID', {
-        header: 'FiscBusinessPremiseID',
-        cell: ({row}) =>{
-            const device = row.original
-            const val = device.FiscBusinessPremiseID as string
-            return (copyToClipboard(val))
-        }
-    }),
-
-    columnHelper.accessor('FiscElectronicDeviceID', {
-        header: 'FiscElectronicDeviceID',
-        cell: ({row}) =>{
-            const device = row.original
-            const val = device.FiscElectronicDeviceID as string
-            return (copyToClipboard(val))
-        }
-    }),
-    columnHelper.accessor('PosConnectStartLast', {
-        header: 'Last Connection',
-        cell: (info) => {
-            const rawDate = info.getValue();
-
-            // Handle null/empty values gracefully
-            if (!rawDate) return "N/A";
-
-            // Formats to: 26. 09. 2018, 18:41 (Standard European/Slovenian format)
-            const dateTime = new Intl.DateTimeFormat('sl-SI', {
-                day: '2-digit',
-                month: '2-digit',
-                year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-            }).format(new Date(rawDate));
-            const val = dateTime as string
-            return (copyToClipboard(val))
-        }
-    }),
-    // PING button
     columnHelper.display({
-        id: "ping",
-        header: () =><span className="sr-only">Ping</span>,
-        cell: ({ row }) => {
-            const device = row.original;
+      id: "ping",
+      header: () => <span className="text-xs font-medium">VNC</span>,
+      cell: ({ row }) => {
+        const device = row.original;
+        const ip = device.PosCurrentIPV4?.trim() ?? "";
 
-            return (
-                <div className="flex items-center justify-end">
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-8 text-muted-foreground hover:text-foreground"
-                       onClick={() => {pingDevice(device.PosCurrentIPV4 as string)}}>
-                        <Activity className="size-4" />
-                        <span className="sr-only">Ping {device.PosCurrentIPV4}</span>
-                    </Button>
-                </div>
-            );
-        },
-        enableSorting: false,
+        return (
+          <div className="flex items-center justify-end gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              disabled={!device.PosCurrentIPV4 || ip.length === 0}
+              className="size-8 text-muted-foreground hover:text-foreground disabled:opacity-40"
+              aria-label={ip ? `Ping ${ip}` : "Ping unavailable (no IPv4)"}
+              title={ip ? `Ping VNC (${ip}:5900)` : "No active IPv4"}
+              onClick={() => {
+                if (!device.PosCurrentIPV4) return;
+                void pingDevice(device.PosCurrentIPV4);
+              }}
+            >
+              <Activity className="size-4" />
+              <span className="sr-only">
+                {ip ? `Ping ${ip}` : "Ping unavailable"}
+              </span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!device.PosCurrentIPV4 || ip.length === 0}
+              className="h-7 gap-1 px-2 text-xs disabled:opacity-40"
+              aria-label={
+                ip ? `Open VNC ${ip}` : "Open VNC unavailable (no IPv4)"
+              }
+              title={ip ? `Open VNC (${ip}:5900)` : "No active IPv4"}
+              onClick={() => {
+                if (!device.PosCurrentIPV4) return;
+                useDeviceDialog.getState().openVnc(device);
+                openVncViewer(
+                  device.PosCurrentIPV4,
+                  device.Vehicle ?? device.ValkirePosUnitID
+                );
+              }}
+            >
+              <Monitor className="size-3.5" />
+              <span>Open VNC</span>
+            </Button>
+          </div>
+        );
+      },
+      enableSorting: false,
     }),
+  ];
 
-    // 2. ACTIONS / EDIT (PEN) STOLPEC
-    columnHelper.display({
+  if (canEdit) {
+    baseColumns.push(
+      columnHelper.display({
         id: "actions",
         header: () => <span className="sr-only">Actions</span>,
-        cell: ({ row, table }) => {
-            const device = row.original;
-
-            return (
-                <div className="flex items-center justify-end">
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-8 text-muted-foreground hover:text-foreground"
-                        onClick={() => useDeviceDialog.getState().openEdit(device)}>
-                        <Pencil className="size-4" />
-                        <span className="sr-only">Uredi {device.ValkirePosUnitID}</span>
-                    </Button>
-                </div>
-            );
+        cell: ({ row }) => {
+          const device = row.original;
+          return (
+            <div className="flex items-center justify-end">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-8 text-muted-foreground hover:text-foreground"
+                aria-label={`Uredi ${device.ValkirePosUnitID}`}
+                onClick={() => useDeviceDialog.getState().openEdit(device)}
+              >
+                <Pencil className="size-4" />
+                <span className="sr-only">
+                  Uredi {device.ValkirePosUnitID}
+                </span>
+              </Button>
+            </div>
+          );
         },
         enableSorting: false,
-    }),
-])
+      })
+    );
+  }
+
+  return columnHelper.columns(baseColumns);
+}
+
+export const columns = getDeviceColumns({ canEdit: true });

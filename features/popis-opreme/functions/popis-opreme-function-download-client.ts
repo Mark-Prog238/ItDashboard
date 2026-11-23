@@ -1,45 +1,44 @@
 "use client";
 
 import {
-    pripraviPopisFile,
-    PrimopredajaData,
+  pripraviPopisFile,
+  type PrimopredajaData,
+  type PrimopredajaFormat,
 } from "@/features/popis-opreme/functions/popis-opreme-functions-dodxtemplater";
 
 export const handleDownload = async (
-    formData?: PrimopredajaData,
-    format: "docx" | "pdf" = "docx"
+  formData: PrimopredajaData,
+  format: PrimopredajaFormat = "docx"
 ) => {
-    // 1. Call server action with form data and requested format (docx or pdf)
-    const { outputFileName, base64, mimeType } = await pripraviPopisFile(
-        formData,
-        format
-    );
+  const result = await pripraviPopisFile(formData, format);
+  if (!result.ok) {
+    throw new Error(result.error);
+  }
 
-    // 2. Convert base64 string to Blob
-    const byteCharacters = atob(base64);
-    const byteNumbers = new Array(byteCharacters.length);
-    for (let i = 0; i < byteCharacters.length; i++) {
-        byteNumbers[i] = byteCharacters.charCodeAt(i);
-    }
-    const byteArray = new Uint8Array(byteNumbers);
+  const { outputFileName, base64, mimeType } = result;
 
-    const blob = new Blob([byteArray], {
-        type:
-            mimeType ||
-            (format === "pdf"
-                ? "application/pdf"
-                : "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
-    });
+  const byteCharacters = atob(base64);
+  const byteNumbers = new Array<number>(byteCharacters.length);
+  for (let i = 0; i < byteCharacters.length; i++) {
+    byteNumbers[i] = byteCharacters.charCodeAt(i);
+  }
+  const byteArray = new Uint8Array(byteNumbers);
 
-    // 3. Trigger client download
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = outputFileName;
-    document.body.appendChild(link);
-    link.click();
+  const blob = new Blob([byteArray], {
+    type:
+      mimeType ||
+      (format === "pdf"
+        ? "application/pdf"
+        : "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+  });
 
-    // Cleanup
-    document.body.removeChild(link);
-    window.URL.revokeObjectURL(url);
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = outputFileName;
+  document.body.appendChild(link);
+  link.click();
+
+  document.body.removeChild(link);
+  window.URL.revokeObjectURL(url);
 };

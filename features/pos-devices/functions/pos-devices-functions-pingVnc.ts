@@ -1,74 +1,79 @@
-// lib/pingVnc.ts
-import net from 'net';
-import {checkHostVncStatus} from "./pos-devices-functions-checkVnc"
-import {pingDeviceStatusToast} from "@/app/actions/toasts";
+"use client";
+
+import { checkHostVncStatus } from "./pos-devices-functions-checkVnc";
+import { pingDeviceStatusToast } from "@/app/actions/toasts";
+import { toast } from "@/components/ui/toast";
+
 export interface TcpPingResult {
-    host: string;
-    port: number;
-    online: boolean;
-    latencyMs?: number;
-    banner?: string; // e.g., "RFB 003.008" if it's a real VNC server
-    error?: string;
+  host: string;
+  port: number;
+  online: boolean;
+  latencyMs?: number;
+  banner?: string;
+  error?: string;
 }
 
-export function pingVncPort(
-    host: string,
-    port: number = 5900,
-    timeoutMs: number = 3000
-): Promise<TcpPingResult> {
-    return new Promise((resolve) => {
-        const start = performance.now();
-        const socket = new net.Socket();
-        let settled = false;
+const CLIENT_IPV4_RE =
+  /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 
-        const finalize = (result: TcpPingResult) => {
-            if (!settled) {
-                settled = true;
-                socket.destroy();
-                resolve(result);
-            }
-        };
-
-        socket.setTimeout(timeoutMs);
-
-        // 1. TCP Handshake succeeded (Port is open!)
-        socket.on('connect', () => {
-            const latencyMs = Math.round(performance.now() - start);
-
-            // Wait up to 300ms to see if VNC sends its "RFB 003.xxx" greeting banner
-            setTimeout(() => {
-                finalize({ host, port, online: true, latencyMs });
-            }, 300);
-        });
-
-        // 2. Optional: Capture the VNC RFB protocol banner
-        socket.once('data', (data) => {
-            const latencyMs = Math.round(performance.now() - start);
-            const banner = data.toString('utf-8').trim();
-            finalize({ host, port, online: true, latencyMs, banner });
-        });
-
-        // 3. Timeout or Connection Refused
-        socket.on('timeout', () => {
-            finalize({ host, port, online: false, error: 'Connection timed out' });
-        });
-
-        socket.on('error', (err) => {
-            finalize({ host, port, online: false, error: err.message });
-        });
-
-        socket.connect(port, host);
+export const pingDevice = async (ip: string | null | undefined) => {
+  const trimmed = ip?.trim();
+  if (!trimmed) {
+    toast.add({
+      title: "Ping ni mogoč",
+      description: "Naprava nima aktivnega IPv4 naslova.",
+      type: "warning",
     });
-}
+    return;
+  }
 
-export const pingDevice = async (ip: string) => {
-    const res = await checkHostVncStatus(ip, 5900);
-    if (res.online) {
-        const msg = `Čas odziva: ${res.latencyMs}ms`
-        pingDeviceStatusToast(ip, "ONLINE", msg)
-    } else {
-        const msg = `OFLINE (${res.error})`
-        pingDeviceStatusToast(ip, "OFLINE", msg)
-    }
-}
+  const res = await checkHostVncStatus(trimmed, 5900);
+  if (res.online) {
+    const msg = `Čas odziva: ${res.latencyMs ?? 0}ms`;
+    pingDeviceStatusToast(trimmed, "ONLINE", msg);
+  } else {
+    const msg = `OFFLINE (${res.error ?? "Nedosegljivo"})`;
+    pingDeviceStatusToast(trimmed, "OFFLINE", msg);
+  }
+};
 
+/**
+ * Launches VNC Viewer for a POS terminal IP on port 5900:
+ * 1. Invokes the native `vnc://<ip>:5900` protocol handler to launch the installed VNC viewer app.
+ * 2. Opens the in-dashboard VNC Remote Connection modal window with live TCP 5900 reachability,
+ *    one-click app launch, and CLI commands (no automatic file download).
+ */
+export const launchVncApp = (ip: string) => {
+  const trimmed = ip.trim();
+  if (!trimmed || !CLIENT_IPV4_RE.test(trimmed)) return;
+  try {
+    window.location.assign(`vnc://${trimmed}:5900`);
+  } catch {
+    // Browser will prompt or ignore if no protocol handler is registered
+  }
+};
+
+export const openVncViewer = (
+  ip: string | null | undefined,
+  unitLabel?: string | number | null
+) => {
+  const trimmed = ip?.trim() ?? "";
+  if (!trimmed || !CLIENT_IPV4_RE.test(trimmed)) {
+    toast.add({
+      title: "VNC povezava ni mogoča",
+      description: "Naprava nima veljavnega IPv4 naslova.",
+      type: "warning",
+    });
+    return;
+  }
+
+  launchVncApp(trimmed);
+
+  toast.add({
+    title: `Zagon VNC aplikacije (${trimmed}:5900)`,
+    description: unitLabel
+      ? `Odpiram VNC povezavo za enoto ${String(unitLabel)} (${trimmed}:5900).`
+      : `Odpiram VNC aplikacijo za ${trimmed}:5900.`,
+    type: "info",
+  });
+};

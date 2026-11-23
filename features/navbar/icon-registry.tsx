@@ -1,0 +1,146 @@
+"use client";
+
+import type { LucideIcon } from "lucide-react";
+import {
+    Activity,
+    AlertTriangle,
+    BarChart3,
+    Bell,
+    Bookmark,
+    BookOpen,
+    Boxes,
+    Bug,
+    Building2,
+    Calendar,
+    CheckCircle2,
+    ClipboardList,
+    Clock,
+    Cloud,
+    Code,
+    Cpu,
+    Database,
+    ExternalLink,
+    FileSpreadsheet,
+    FileText,
+    Folder,
+    FolderOpen,
+    GitBranch,
+    Globe,
+    HardDrive,
+    HelpCircle,
+    Home,
+    KeyRound,
+    Laptop,
+    LayoutDashboard,
+    LineChart,
+    Link2,
+    Lock,
+    Mail,
+    MapPin,
+    MessageSquare,
+    Monitor,
+    Network,
+    Package,
+    PieChart,
+    Printer,
+    Router,
+    Search,
+    Server,
+    Settings,
+    Shield,
+    ShieldCheck,
+    SlidersHorizontal,
+    Smartphone,
+    Star,
+    Tablet,
+    Terminal,
+    Truck,
+    Users,
+    Wifi,
+    Workflow,
+    Wrench,
+    Zap,
+} from "lucide-react";
+
+export interface NavIconMeta {
+    name: string;
+    label: string;
+    keywords: string[];
+    icon: LucideIcon;
+}
+
+export const NAVBAR_ICON_LIST: NavIconMeta[] = [
+    { name: "LayoutDashboard", label: "Dashboard", keywords: ["home", "overview", "grid"], icon: LayoutDashboard },
+    { name: "Home", label: "Home", keywords: ["start", "main"], icon: Home },
+    { name: "Tablet", label: "Tablet", keywords: ["pos", "device", "mobile"], icon: Tablet },
+    { name: "Smartphone", label: "Smartphone", keywords: ["phone", "mobile", "device"], icon: Smartphone },
+    { name: "Laptop", label: "Laptop", keywords: ["computer", "pc", "endpoint"], icon: Laptop },
+    { name: "Monitor", label: "Monitor", keywords: ["screen", "desktop", "display"], icon: Monitor },
+    { name: "Terminal", label: "Terminal", keywords: ["cli", "console", "shell", "pos"], icon: Terminal },
+    { name: "Server", label: "Server", keywords: ["host", "datacenter", "infra"], icon: Server },
+    { name: "Database", label: "Database", keywords: ["sql", "postgres", "storage"], icon: Database },
+    { name: "HardDrive", label: "Storage", keywords: ["disk", "drive", "backup"], icon: HardDrive },
+    { name: "Cpu", label: "CPU", keywords: ["hardware", "chip", "compute"], icon: Cpu },
+    { name: "Network", label: "Network", keywords: ["lan", "switch", "topology"], icon: Network },
+    { name: "Router", label: "Router", keywords: ["gateway", "vpn", "firewall"], icon: Router },
+    { name: "Wifi", label: "Wi-Fi", keywords: ["wireless", "signal"], icon: Wifi },
+    { name: "Cloud", label: "Cloud", keywords: ["azure", "aws", "saas"], icon: Cloud },
+    { name: "Shield", label: "Shield", keywords: ["security", "firewall", "pfsense", "admin"], icon: Shield },
+    { name: "ShieldCheck", label: "Security OK", keywords: ["verified", "defender", "safe"], icon: ShieldCheck },
+    { name: "Lock", label: "Lock", keywords: ["auth", "private", "password"], icon: Lock },
+    { name: "KeyRound", label: "Key", keywords: ["credentials", "token", "sso"], icon: KeyRound },
+    { name: "Activity", label: "Activity", keywords: ["monitoring", "zabbix", "health", "pulse"], icon: Activity },
+    { name: "Workflow", label: "Workflow", keywords: ["n8n", "automation", "flow"], icon: Workflow },
+    { name: "Zap", label: "Quick Action", keywords: ["fast", "trigger", "power"], icon: Zap },
+    { name: "Boxes", label: "Boxes", keywords: ["tools", "apps", "modules"], icon: Boxes },
+    { name: "Package", label: "Package", keywords: ["inventory", "deploy", "software"], icon: Package },
+    { name: "Users", label: "Users", keywords: ["people", "operators", "team", "ad"], icon: Users },
+    { name: "Calendar", label: "Calendar", keywords: ["schedule", "absence", "dates"], icon: Calendar },
+    { name: "Clock", label: "Clock", keywords: ["time", "history", "logs"], icon: Clock },
+    { name: "FileText", label: "Document", keywords: ["primopredaja", "docs", "form"], icon: FileText },
+    { name: "FileSpreadsheet", label: "Spreadsheet", keywords: ["excel", "csv", "report"], icon: FileSpreadsheet },
+    { name: "ClipboardList", label: "Checklist", keywords: ["tasks", "tickets", "audit"], icon: ClipboardList },
+    { name: "Folder", label: "Folder", keywords: ["category", "group", "files"], icon: Folder },
+    { name: "FolderOpen", label: "Open Folder", keywords: ["directory", "archive"], icon: FolderOpen },
+    { name: "Globe", label: "Globe", keywords: ["web", "url", "website", "internet"], icon: Globe },
+    { name: "Link2", label: "Link", keywords: ["url", "shortcut", "custom"], icon: Link2 },
+    { name: "ExternalLink", label: "External Link", keywords: ["open", "new tab", "web"], icon: ExternalLink },
+    { name: "Settings", label: "Settings", keywords: ["config", "gear", "preferences"], icon: Settings },
+    { name: "SlidersHorizontal", label: "Sliders", keywords: ["controls", "options", "tune"], icon: SlidersHorizontal },
+    { name: "Wrench", label: "Tools", keywords: ["maintenance", "fix", "support"], icon: Wrench },
+    { name: "Bug", label: "Bug", keywords: ["issues", "debug", "errors"], icon: Bug },
+    { name: "Code", label: "Code", keywords: ["dev", "api", "script"], icon: Code },
+    { name: "GitBranch", label: "Git", keywords: ["repo", "github", "version"], icon: GitBranch },
+    { name: "BarChart3", label: "Bar Chart", keywords: ["analytics", "stats", "metrics"], icon: BarChart3 },
+    { name: "LineChart", label: "Line Chart", keywords: ["trends", "graph"], icon: LineChart },
+    { name: "PieChart", label: "Pie Chart", keywords: ["distribution", "report"], icon: PieChart },
+    { name: "Mail", label: "Mail", keywords: ["email", "outlook", "inbox"], icon: Mail },
+    { name: "MessageSquare", label: "Chat", keywords: ["teams", "messages", "support"], icon: MessageSquare },
+    { name: "Bell", label: "Alerts", keywords: ["notifications", "warnings"], icon: Bell },
+    { name: "CheckCircle2", label: "Status OK", keywords: ["done", "online", "success"], icon: CheckCircle2 },
+    { name: "AlertTriangle", label: "Warning", keywords: ["alert", "incident"], icon: AlertTriangle },
+    { name: "Printer", label: "Printer", keywords: ["print", "hardware"], icon: Printer },
+    { name: "Truck", label: "Fleet", keywords: ["vehicle", "delivery", "logistics"], icon: Truck },
+    { name: "Building2", label: "Office", keywords: ["company", "branch", "site"], icon: Building2 },
+    { name: "MapPin", label: "Location", keywords: ["map", "site", "address"], icon: MapPin },
+    { name: "BookOpen", label: "Docs", keywords: ["wiki", "guide", "manual"], icon: BookOpen },
+    { name: "HelpCircle", label: "Help", keywords: ["faq", "support", "info"], icon: HelpCircle },
+    { name: "Search", label: "Search", keywords: ["find", "lookup"], icon: Search },
+    { name: "Star", label: "Favorite", keywords: ["pinned", "important"], icon: Star },
+    { name: "Bookmark", label: "Bookmark", keywords: ["saved", "shortcut"], icon: Bookmark },
+];
+
+export const NAVBAR_ICON_MAP: Record<string, LucideIcon> = Object.fromEntries(
+    NAVBAR_ICON_LIST.map((entry) => [entry.name, entry.icon])
+);
+
+export function NavIcon({
+    name,
+    className,
+}: {
+    name: string;
+    className?: string;
+}) {
+    const Icon = NAVBAR_ICON_MAP[name] ?? Link2;
+    return <Icon className={className} />;
+}

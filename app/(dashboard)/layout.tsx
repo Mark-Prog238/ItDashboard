@@ -1,22 +1,25 @@
+import { Suspense } from "react";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/layout/app-sidebar";
-import { SiteHeader } from "@/components/layout/site-header";
-import { Toaster } from "@/components/ui/toast"
+import { AppSidebarLoader } from "@/components/layout/app-sidebar-loader";
+import { ProtectedFooter } from "@/components/layout/protected-footer";
+import { Toaster } from "@/components/ui/toast";
 
-
-export default async function Layout({ children }: { children: React.ReactNode }) {
-    return (
-        <div className="[--header-height:calc(--spacing(14))]">
-            <SidebarProvider className="flex flex-col">
-                <SiteHeader />
-                <div className="flex flex-1">
-                    <AppSidebar />
-                    <SidebarInset>
-                        {children}
-                        <Toaster />
-                    </SidebarInset>
-                </div>
-            </SidebarProvider>
-        </div>
-    );
+export default async function Layout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <SidebarProvider>
+      <Suspense fallback={<AppSidebar />}>
+        <AppSidebarLoader />
+      </Suspense>
+      <SidebarInset className="flex min-h-svh min-w-0 flex-1 flex-col">
+        <div className="flex flex-1 flex-col min-w-0">{children}</div>
+        <ProtectedFooter />
+        <Toaster />
+      </SidebarInset>
+    </SidebarProvider>
+  );
 }

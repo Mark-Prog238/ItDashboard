@@ -5,233 +5,468 @@ import path from "path";
 import os from "os";
 import { execFile } from "child_process";
 import { promisify } from "util";
+import { pathToFileURL } from "url";
 import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
+import { z } from "zod";
+import { requireAuthorized } from "@/features/auth/functions/auth-ldap-helper";
+import { createChildLogger } from "@/lib/logger";
+import { logAudit } from "@/lib/audit";
 
 const execFileAsync = promisify(execFile);
+const log = createChildLogger("primopredaja:export");
 
 export interface OpremaItemData {
-    zapSt: string;
-    vrstaOpreme: string;
-    modelOpreme: string;
-    serStOpreme: string;
-    oprOpreme: string;
-    stanje: string;
-    zapS?: string;
+  zapSt: string;
+  vrstaOpreme: string;
+  modelOpreme: string;
+  serStOpreme: string;
+  oprOpreme: string;
+  stanje: string;
+  zapS?: string;
 }
 
 export interface PrimopredajaData {
-    recepiant: string;
-    oddelek: string;
-    vrstaPrimopredaje: string;
-    razlozOpomba?: string;
-    responsablePerson?: string;
-    date?: string;
-    pOprema: OpremaItemData[];
-    vOprema?: OpremaItemData[];
+  recepiant: string;
+  oddelek: string;
+  vrstaPrimopredaje: string;
+  razlozOpomba?: string;
+  responsablePerson?: string;
+  date?: string;
+  pOprema: OpremaItemData[];
+  vOprema?: OpremaItemData[];
 }
 
-function fileNamePrefix(type: string): string {
-    switch (type.trim().toLowerCase()) {
-        case "p":
-        case "prevzem":
-            return "P";
-        case "v":
-        case "vracilo":
-        case "vračilo":
-            return "V";
-        case "z":
-        case "zamenjava":
-        case "menjava":
-            return "Z";
-        default:
-            return "DOC";
+export type PrimopredajaFormat = "docx" | "pdf";
+
+export type GeneratePrimopredajaResult =
+  | {
+      ok: true;
+      outputFileName: string;
+      base64: string;
+      mimeType: string;
     }
+  | {
+      ok: false;
+      error: string;
+    };
+
+const opremaItemSchema = z.object({
+  zapSt: z.string().trim().max(16).optional().default(""),
+  vrstaOpreme: z
+    .string()
+    .trim()
+    .min(1, "Vrsta opreme je obvezna.")
+    .max(120, "Vrsta opreme je predolga."),
+  modelOpreme: z.string().trim().max(150).optional().default(""),
+  serStOpreme: z.string().trim().max(120).optional().default(""),
+  oprOpreme: z.string().trim().max(120).optional().default(""),
+  stanje: z.string().trim().min(1).max(40).default("Novo"),
+  zapS: z.string().trim().max(16).optional(),
+});
+
+const primopredajaSchema = z
+  .object({
+    recepiant: z
+      .string()
+      .trim()
+      .min(1, "Prejemnik (Ime in Priimek) je obvezen.")
+      .max(120, "Ime prejemnika je predolgo."),
+    oddelek: z
+      .string()
+      .trim()
+      .min(1, "Oddelek / lokacija je obvezen podatek.")
+      .max(120, "Ime oddelka je predolgo."),
+    vrstaPrimopredaje: z
+      .string()
+      .trim()
+      .min(1, "Vrsta primopredaje je obvezna.")
+      .max(32),
+    razlozOpomba: z.string().trim().max(1000).optional().default(""),
+    responsablePerson: z.string().trim().max(120).optional().default(""),
+    date: z.string().trim().max(40).optional(),
+    pOprema: z
+      .array(opremaItemSchema)
+      .max(100, "Seznam prevzete opreme lahko vsebuje največ 100 vrstic."),
+    vOprema: z
+      .array(opremaItemSchema)
+      .max(100, "Seznam vrnjene opreme lahko vsebuje največ 100 vrstic.")
+      .optional()
+      .default([]),
+  })
+  .superRefine((val, ctx) => {
+    const vrstaCode = fileNamePrefix(val.vrstaPrimopredaje);
+    const prevzetaCount = val.pOprema.length;
+    const vrnjenaCount = val.vOprema?.length ?? 0;
+
+    if (vrstaCode === "P" && prevzetaCount < 1) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["pOprema"],
+        message: "Dodajte vsaj en kos prevzete opreme.",
+      });
+    } else if (prevzetaCount + vrnjenaCount < 1) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["pOprema"],
+        message: "Dodajte vsaj en kos opreme na zapisnik.",
+      });
+    }
+  });
+
+const formatSchema = z.enum(["docx", "pdf"]);
+
+function fileNamePrefix(type: string): string {
+  switch (type.trim().toLowerCase()) {
+    case "p":
+    case "prevzem":
+      return "P";
+    case "v":
+    case "vracilo":
+    case "vračilo":
+      return "V";
+    case "z":
+    case "zamenjava":
+    case "menjava":
+      return "Z";
+    default:
+      return "DOC";
+  }
 }
 
 function formatVrstaName(type: string): string {
-    switch (type.trim().toUpperCase()) {
-        case "P":
-            return "prevzem";
-        case "Z":
-            return "zamenjava";
-        case "V":
-            return "vračilo";
-        default:
-            return type;
-    }
+  switch (type.trim().toUpperCase()) {
+    case "P":
+    case "PREVZEM":
+      return "prevzem";
+    case "Z":
+    case "ZAMENJAVA":
+    case "MENJAVA":
+      return "zamenjava";
+    case "V":
+    case "VRAČILO":
+    case "VRACILO":
+      return "vračilo";
+    default:
+      return "prevzem";
+  }
 }
 
-// Find LibreOffice / soffice executable across Windows, Linux (Docker), macOS
+function sanitizeFilenameSegment(raw: string, fallback: string, maxLength = 60): string {
+  const cleaned = path
+    .basename(raw.replace(/\\/g, "/"))
+    .replace(/\.\.+/g, "")
+    .replace(/[\x00-\x1f\x7f/\\?%*:|"<>]/g, "")
+    .replace(/^\.+|\.+$/g, "")
+    .trim()
+    .slice(0, maxLength);
+  return cleaned || fallback;
+}
+
+function getErrorCode(err: unknown): string | undefined {
+  if (typeof err === "object" && err !== null && "code" in err) {
+    const code = (err as { code?: unknown }).code;
+    return typeof code === "string" ? code : undefined;
+  }
+  return undefined;
+}
+
+function getErrorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  return String(err);
+}
+
 function getSofficeCandidates(): string[] {
-    if (process.env.LIBREOFFICE_PATH) {
-        return [process.env.LIBREOFFICE_PATH];
-    }
-    if (process.platform === "win32") {
-        return [
-            "C:\\Program Files\\LibreOffice\\program\\soffice.exe",
-            "C:\\Program Files (x86)\\LibreOffice\\program\\soffice.exe",
-            "soffice.exe",
-            "libreoffice.exe",
-        ];
-    }
-    // Linux / Docker container
-    return ["libreoffice", "soffice", "/usr/bin/libreoffice", "/usr/bin/soffice"];
+  if (process.env.LIBREOFFICE_PATH) {
+    return [process.env.LIBREOFFICE_PATH];
+  }
+  if (process.platform === "win32") {
+    return [
+      "C:\\Program Files\\LibreOffice\\program\\soffice.exe",
+      "C:\\Program Files (x86)\\LibreOffice\\program\\soffice.exe",
+      "soffice.exe",
+      "libreoffice.exe",
+    ];
+  }
+  return ["libreoffice", "soffice", "/usr/bin/libreoffice", "/usr/bin/soffice"];
 }
 
-// Convert DOCX Buffer to PDF Buffer via LibreOffice headless
 async function convertDocxToPdfWithLibreOffice(docxBuffer: Buffer): Promise<Buffer> {
-    const candidates = getSofficeCandidates();
-    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "libreoffice-"));
-    const tempDocx = path.join(tempDir, "document.docx");
-    const tempPdf = path.join(tempDir, "document.pdf");
+  const candidates = getSofficeCandidates();
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "libreoffice-"));
+  const tempProfileDir = path.join(tempDir, "profile");
+  const tempDocx = path.join(tempDir, "document.docx");
+  const tempPdf = path.join(tempDir, "document.pdf");
 
-    try {
-        await fs.writeFile(tempDocx, docxBuffer);
+  try {
+    await fs.mkdir(tempProfileDir, { recursive: true });
+    await fs.writeFile(tempDocx, docxBuffer);
 
-        let converted = false;
-        let lastError: any = null;
+    const userInstallationArg = `-env:UserInstallation=${pathToFileURL(tempProfileDir).href}`;
+    let converted = false;
+    let lastError: unknown = null;
 
-        for (const bin of candidates) {
-            try {
-                await execFileAsync(bin, [
-                    "--headless",
-                    "--convert-to",
-                    "pdf",
-                    "--outdir",
-                    tempDir,
-                    tempDocx,
-                ]);
-                converted = true;
-                break;
-            } catch (err: any) {
-                lastError = err;
-                if (err?.code !== "ENOENT") {
-                    // Executable exists but failed to convert
-                    break;
-                }
-            }
+    for (const bin of candidates) {
+      try {
+        await execFileAsync(
+          bin,
+          [
+            userInstallationArg,
+            "--norestore",
+            "--headless",
+            "--convert-to",
+            "pdf",
+            "--outdir",
+            tempDir,
+            tempDocx,
+          ],
+          {
+            timeout: 30_000,
+            maxBuffer: 10 * 1024 * 1024,
+            windowsHide: true,
+          }
+        );
+        converted = true;
+        break;
+      } catch (err: unknown) {
+        lastError = err;
+        if (getErrorCode(err) !== "ENOENT") {
+          break;
         }
-
-        if (!converted) {
-            if (lastError?.code === "ENOENT") {
-                throw new Error(
-                    "LibreOffice (libreoffice/soffice) ni bil najden v sistemu. " +
-                    "V Dockerju se prepričajte, da je v teku namestitev 'libreoffice-writer' in pisav."
-                );
-            }
-            throw new Error(`Napaka pri pretvorbi z LibreOffice: ${lastError?.message || lastError}`);
-        }
-
-        const pdfBuffer = await fs.readFile(tempPdf);
-        return pdfBuffer;
-    } finally {
-        // Clean up temporary directory and files
-        await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+      }
     }
+
+    if (!converted) {
+      log.error(
+        { err: lastError, candidates },
+        "LibreOffice PDF conversion failed"
+      );
+      if (getErrorCode(lastError) === "ENOENT") {
+        throw new Error(
+          "LibreOffice (libreoffice/soffice) ni bil najden v sistemu za pretvorbo v PDF."
+        );
+      }
+      throw new Error("Pretvorba dokumenta v PDF ni uspela.");
+    }
+
+    return await fs.readFile(tempPdf);
+  } finally {
+    await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+  }
 }
 
 export const pripraviPopisFile = async (
-    customData?: PrimopredajaData,
-    format: "docx" | "pdf" = "docx"
-) => {
-    // 1. Load the docx template file as binary content
+  customData: PrimopredajaData,
+  format: PrimopredajaFormat = "docx"
+): Promise<GeneratePrimopredajaResult> => {
+  const authz = await requireAuthorized(
+    "PRIMOPREDAJA_VIEW",
+    "primopredaja_generate",
+    "primopredaja"
+  );
+  if (!authz.ok) {
+    return { ok: false, error: authz.error };
+  }
+
+  const parsedFormat = formatSchema.safeParse(format);
+  if (!parsedFormat.success) {
+    await logAudit({
+      userId: authz.session.user.id,
+      userEmail: authz.session.user.email,
+      action: "primopredaja_generate",
+      resourceType: "primopredaja",
+      status: "failure",
+      details: { reason: "invalid_format", format: String(format) },
+    });
+    return { ok: false, error: "Neveljaven format dokumenta." };
+  }
+
+  const parsedData = primopredajaSchema.safeParse(customData);
+  if (!parsedData.success) {
+    const firstIssue =
+      parsedData.error.issues[0]?.message ?? "Neveljavni podatki obrazca.";
+    log.warn(
+      {
+        userId: authz.session.user.id,
+        issues: parsedData.error.issues.map((i) => ({
+          path: i.path.join("."),
+          message: i.message,
+        })),
+      },
+      "Primopredaja payload validation failed"
+    );
+    await logAudit({
+      userId: authz.session.user.id,
+      userEmail: authz.session.user.email,
+      action: "primopredaja_generate",
+      resourceType: "primopredaja",
+      status: "failure",
+      details: {
+        reason: "validation_failed",
+        format: parsedFormat.data,
+        error: firstIssue,
+      },
+    });
+    return { ok: false, error: firstIssue };
+  }
+
+  const data = parsedData.data;
+
+  try {
     const templatePath = path.join(process.cwd(), "file.docx");
     const content = await fs.readFile(templatePath);
 
     const zip = new PizZip(content);
     const doc = new Docxtemplater(zip, {
-        paragraphLoop: true,
-        linebreaks: true,
+      paragraphLoop: true,
+      linebreaks: true,
     });
 
-    const data: PrimopredajaData = customData ?? {
-        recepiant: "Mark Salamon",
-        oddelek: "IT",
-        vrstaPrimopredaje: "zamenjava",
-        razlozOpomba: "Redna menjava opreme",
-        pOprema: [
-            {
-                zapSt: "1",
-                vrstaOpreme: "Laptop",
-                modelOpreme: "Macbook Air M2",
-                serStOpreme: "SN-75399",
-                oprOpreme: "OPT-26-1232324",
-                stanje: "Novo",
-            },
-        ],
-        vOprema: [
-            {
-                zapSt: "1",
-                vrstaOpreme: "Dock",
-                modelOpreme: "HP G6",
-                serStOpreme: "SN-75399",
-                oprOpreme: "OPT-26-1232324",
-                stanje: "Rabljeno",
-            },
-        ],
-        responsablePerson: "Mark Salamon (IT skrbnik)",
-        date: new Date().toLocaleDateString("sl-SI"),
-    };
-
-    const vrstaRaw = (data.vrstaPrimopredaje || "P").trim();
+    const vrstaRaw = data.vrstaPrimopredaje.trim();
     const vrstaWord = formatVrstaName(vrstaRaw);
-    const isPrevzem = vrstaRaw.toUpperCase() === "P" || vrstaWord.toLowerCase() === "prevzem";
+    const isPrevzem =
+      vrstaRaw.toUpperCase() === "P" || vrstaWord.toLowerCase() === "prevzem";
     const prikaziVrnjeno = !isPrevzem && (data.vOprema?.length ?? 0) > 0;
 
-    const opremaNames = (data.pOprema || [])
-        .map((oprema) => `${oprema.vrstaOpreme || "Oprema"}-${oprema.oprOpreme || oprema.serStOpreme || ""}`)
-        .join("_");
+    const primaryEquipmentList =
+      data.pOprema.length > 0 ? data.pOprema : data.vOprema ?? [];
+    const opremaNames = primaryEquipmentList
+      .map(
+        (oprema) =>
+          `${oprema.vrstaOpreme || "Oprema"}-${oprema.oprOpreme || oprema.serStOpreme || ""}`
+      )
+      .join("_");
 
     const prefix = fileNamePrefix(vrstaRaw);
-    const safeRecipient = (data.recepiant || "Neznan").replace(/[/\\?%*:|"<>]/g, "");
-    const safeOprema = opremaNames.replace(/[/\\?%*:|"<>]/g, "").slice(0, 50);
+    const safeRecipient = sanitizeFilenameSegment(data.recepiant, "Neznan", 60);
+    const safeOprema = sanitizeFilenameSegment(opremaNames, "", 50);
     const baseName = `${prefix}-${safeRecipient}${safeOprema ? `-${safeOprema}` : ""}`;
 
-    // Map vOprema so both zapSt and zapS (as named in template) are populated
-    const mappedVOprema = (data.vOprema || []).map((item, idx) => ({
-        ...item,
-        zapSt: item.zapSt || String(idx + 1),
-        zapS: item.zapSt || String(idx + 1),
+    const mappedVOprema = (data.vOprema ?? []).map((item, idx) => ({
+      ...item,
+      zapSt: item.zapSt || String(idx + 1),
+      zapS: item.zapSt || String(idx + 1),
     }));
 
-    const mappedPOprema = (data.pOprema || []).map((item, idx) => ({
-        ...item,
-        zapSt: item.zapSt || String(idx + 1),
+    const mappedPOprema = data.pOprema.map((item, idx) => ({
+      ...item,
+      zapSt: item.zapSt || String(idx + 1),
     }));
+
+    const issuerName =
+      data.responsablePerson?.trim() ||
+      authz.session.user.name?.trim() ||
+      "IT Oddelek";
 
     doc.render({
-        recepiant: data.recepiant,
-        oddelek: data.oddelek,
-        vrstaPrimopredaje: vrstaWord,
-        razlozOpomba: data.razlozOpomba || "/",
-        responsablePerson: data.responsablePerson || "IT Oddelek",
-        date: data.date ?? new Date().toLocaleDateString("sl-SI"),
-        prikaziVrnjeno: prikaziVrnjeno,
-        pOprema: mappedPOprema,
-        vOprema: prikaziVrnjeno ? mappedVOprema : [],
-        zapIzj: prikaziVrnjeno ? "4" : "3",
+      recepiant: data.recepiant,
+      oddelek: data.oddelek,
+      vrstaPrimopredaje: vrstaWord,
+      razlozOpomba: data.razlozOpomba || "/",
+      responsablePerson: issuerName,
+      date: data.date || new Date().toLocaleDateString("sl-SI"),
+      prikaziVrnjeno,
+      pOprema: mappedPOprema,
+      vOprema: prikaziVrnjeno ? mappedVOprema : [],
+      zapIzj: prikaziVrnjeno ? "4" : "3",
     });
 
     const docxBuf = doc.getZip().generate({
-        type: "nodebuffer",
-        compression: "DEFLATE",
+      type: "nodebuffer",
+      compression: "DEFLATE",
     });
 
-    if (format === "docx") {
-        return {
-            outputFileName: `${baseName}.docx`,
-            base64: docxBuf.toString("base64"),
-            mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        };
+    if (parsedFormat.data === "docx") {
+      const outputFileName = `${baseName}.docx`;
+      await logAudit({
+        userId: authz.session.user.id,
+        userEmail: authz.session.user.email,
+        action: "primopredaja_generate",
+        resourceType: "primopredaja",
+        status: "success",
+        details: {
+          format: "docx",
+          vrstaPrimopredaje: vrstaWord,
+          recipient: data.recepiant,
+          department: data.oddelek,
+          prevzetaCount: mappedPOprema.length,
+          vrnjenaCount: prikaziVrnjeno ? mappedVOprema.length : 0,
+          outputFileName,
+        },
+      });
+      log.info(
+        {
+          userId: authz.session.user.id,
+          format: "docx",
+          outputFileName,
+        },
+        "Generated Primopredaja DOCX document"
+      );
+      return {
+        ok: true,
+        outputFileName,
+        base64: docxBuf.toString("base64"),
+        mimeType:
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      };
     }
 
-    // PDF requested via LibreOffice
     const pdfBuf = await convertDocxToPdfWithLibreOffice(docxBuf);
+    const outputFileName = `${baseName}.pdf`;
+
+    await logAudit({
+      userId: authz.session.user.id,
+      userEmail: authz.session.user.email,
+      action: "primopredaja_generate",
+      resourceType: "primopredaja",
+      status: "success",
+      details: {
+        format: "pdf",
+        vrstaPrimopredaje: vrstaWord,
+        recipient: data.recepiant,
+        department: data.oddelek,
+        prevzetaCount: mappedPOprema.length,
+        vrnjenaCount: prikaziVrnjeno ? mappedVOprema.length : 0,
+        outputFileName,
+      },
+    });
+    log.info(
+      {
+        userId: authz.session.user.id,
+        format: "pdf",
+        outputFileName,
+      },
+      "Generated Primopredaja PDF document"
+    );
 
     return {
-        outputFileName: `${baseName}.pdf`,
-        base64: pdfBuf.toString("base64"),
-        mimeType: "application/pdf",
+      ok: true,
+      outputFileName,
+      base64: pdfBuf.toString("base64"),
+      mimeType: "application/pdf",
     };
+  } catch (err: unknown) {
+    log.error(
+      { err, userId: authz.session.user.id, format: parsedFormat.data },
+      "Primopredaja document generation error"
+    );
+    await logAudit({
+      userId: authz.session.user.id,
+      userEmail: authz.session.user.email,
+      action: "primopredaja_generate",
+      resourceType: "primopredaja",
+      status: "error",
+      details: {
+        format: parsedFormat.data,
+        reason: getErrorMessage(err),
+      },
+    });
+    return {
+      ok: false,
+      error:
+        err instanceof Error && err.message.includes("LibreOffice")
+          ? err.message
+          : "Prišlo je do napake pri pripravi dokumenta.",
+    };
+  }
 };

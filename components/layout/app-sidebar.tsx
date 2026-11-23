@@ -1,8 +1,11 @@
-"use client"
-// TODO add BP logo menu add toggle theme button
-import * as React from "react"
-import { NavMain } from "./nav-main"
-import { NavUser } from "./nav-user"
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { NavMain } from "./nav-main";
+import { NavUser, type NavUserProfile } from "./nav-user";
+import { BrandLogo } from "./brand-logo";
+import { ThemeToggle } from "./theme-toggle";
 import {
   Sidebar,
   SidebarContent,
@@ -11,194 +14,79 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-} from "@/components/ui/sidebar"
-import {
-  TerminalIcon,
-  Calendar,
-  Terminal,
-  Settings,
-  Users,
-  Boxes,
-  Workflow,
-  Shield,
-  Tablet,
-  Laptop,
-  Activity,
-  FileText
-} from "lucide-react"
+} from "@/components/ui/sidebar";
+import type { NavbarConfig } from "@/features/navbar/types";
+import { useNavbarStore } from "@/features/navbar/stores/use-navbar-store";
+import { NavIcon } from "@/features/navbar/icon-registry";
 
-const data = {
-  user: {
-    name: "shadcn",
-    email: "m@example.com",
-    avatar: "/avatars/shadcn.jpg",
-  },
-  navMain: [
-    {
-      title: "Mobile POS",
-      active: true,
-      url: "#",
-      icon: (
-          <Tablet/>
-      ),
-      items: [
-        {
-          title: "POS Units",
-          icon: <Terminal/>,
-          url: "/mobilepos/devices",
-          target: "",
-          active: true,
-        },
-        {
-          title: "Operators",
-          icon: <Users/>,
-          url: "/mobilepos/users",
-          target: "",
-
-        },
-        {
-          title: "Settings",
-          icon: <Settings/>,
-          url: "#",
-          target: "",
-
-        },
-      ],
-    },
-    {
-      title: "Administration",
-      url: "#",
-      icon: (
-          <Shield
-          />
-      ),
-      items: [
-        {
-          title: "Koledar Odsotnosti",
-          url: "/calendar",
-          target: "_blank",
-          icon: (
-              <Calendar/>
-          ),
-        },
-        {
-          title: "Primopredaja",
-          url: "/primopredaja",
-          target: "",
-          icon: (
-              <FileText/>
-          ),
-        },
-      ],
-    },
-    {
-      title: "IT Tools",
-      url: "#",
-      icon: (
-          <Boxes
-          />
-      ),
-      items: [
-        {
-          title: "pfSense Firewall",
-          url: "https://pfsense.butanplin.si/",
-          target: "_blank",
-          icon: (
-              <Shield/>
-          ),
-        },
-        {
-          title: "Endpoint Central",
-          url: "https://endpointcentral.butanplin.si/",
-          target: "_blank",
-          icon: (
-              <Laptop/>
-          ),
-        },
-        {
-          title: "Zabbix Monitoring",
-          url: "https://zabbix.butanplin.si/",
-          target: "_blank",
-          icon: (
-              <Activity
-              />
-          ),
-        },
-        {
-          title: "N8N Workflows",
-          url: "https://n8n.butanplin.si",
-          target: "_blank",
-          icon: (
-              <Workflow
-              />
-          ),
-        },
-      ],
-    },
-  ],
-/*  navSecondary: [
-    {
-      title: "N8N Workflows",
-      url: "http://10.31.1.80:5678/home/workflows",
-      target: "_blank",
-      icon: (
-          <FrameIcon
-          />
-      ),
-    },
-    {
-      title: "Zabbix monitoring",
-      url: "http://zabbix.butanplin.si",
-      target: "_blank",
-      icon: (
-          <PieChartIcon
-          />
-      ),
-    },
-  ],
-  links: [
-    {
-      name: "N8N Automation",
-      url: "http://10.31.1.80:5678/",
-      icon: (
-        <FrameIcon
-        />
-      ),
-    },
-  ],*/
+export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
+  initialConfig?: NavbarConfig;
+  user?: NavUserProfile | null;
 }
 
+export function AppSidebar({
+  initialConfig,
+  user,
+  ...props
+}: AppSidebarProps) {
+  const storeConfig = useNavbarStore((state) => state.config);
+  const hydrated = useNavbarStore((state) => state.hydrated);
+  const hydrate = useNavbarStore((state) => state.hydrate);
 
-export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+  React.useEffect(() => {
+    if (initialConfig) {
+      hydrate(initialConfig);
+    }
+  }, [initialConfig, hydrate]);
+
+  const activeConfig = hydrated ? storeConfig : (initialConfig ?? storeConfig);
+
+  const navItems = React.useMemo(
+    () =>
+      activeConfig.categories
+        .filter((cat) => !cat.hidden)
+        .map((cat) => ({
+          id: cat.id,
+          title: cat.title,
+          icon: <NavIcon name={cat.icon} />,
+          items: cat.items
+            .filter((item) => !item.hidden)
+            .map((item) => ({
+              id: item.id,
+              title: item.title,
+              url: item.url,
+              target: item.target,
+              icon: <NavIcon name={item.icon} />,
+            })),
+        })),
+    [activeConfig]
+  );
+
   return (
-    <Sidebar
-      className="top-(--header-height) h-[calc(100svh-var(--header-height))]!"
-      {...props}
-    >
+    <Sidebar {...props}>
       <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton size="lg" render={<a href="#" />}>
-              <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-                <TerminalIcon className="size-4" />
-              </div>
-              <div className="grid flex-1 text-left text-sm leading-tight">
-                {/*TODO add logo instead of TEXT*/}
-                <span className="truncate font-medium">Butan Plin</span>
-                <span className="truncate text-xs">Dashboard</span>
-              </div>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+        <div className="flex items-center justify-between gap-1">
+          <SidebarMenu className="min-w-0 flex-1">
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                size="lg"
+                render={
+                  <Link href="/dashboard" aria-label="Butan Plin Dashboard" />
+                }
+              >
+                <BrandLogo showSubtitle={true} subtitle="Dashboard" />
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+          <ThemeToggle />
+        </div>
       </SidebarHeader>
       <SidebarContent>
-        <NavMain items={data.navMain} />
-       {/* <NavProjects projects={data.links} />*/}
-          {/*  <NavSecondary items={data.navSecondary} className="mt-auto" />*/}
+        <NavMain items={navItems} />
       </SidebarContent>
       <SidebarFooter>
-        <NavUser />
+        <NavUser user={user} />
       </SidebarFooter>
     </Sidebar>
-  )
+  );
 }
