@@ -154,17 +154,17 @@ function formatVrstaName(type: string): string {
   switch (type.trim().toUpperCase()) {
     case "P":
     case "PREVZEM":
-      return "prevzem";
+      return "PREVZEM";
     case "Z":
     case "ZAMENJAVA":
     case "MENJAVA":
-      return "zamenjava";
+      return "MENJAVA";
     case "V":
     case "VRAČILO":
     case "VRACILO":
-      return "vračilo";
+      return "VRACILO";
     default:
-      return "prevzem";
+      return "PREVZEM";
   }
 }
 
@@ -344,7 +344,7 @@ export const pripraviPopisFile = async (
       linebreaks: true,
     });
 
-    const vrstaRaw = data.vrstaPrimopredaje.trim();
+    const vrstaRaw = data.vrstaPrimopredaje.trim().toUpperCase();
     const vrstaWord = formatVrstaName(vrstaRaw);
     const isPrevzem =
       vrstaRaw.toUpperCase() === "P" || vrstaWord.toUpperCase() === "PREVZEM";
