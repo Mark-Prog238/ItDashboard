@@ -79,36 +79,6 @@ npm install
 
 ### 2. Configure Environment Variables
 
-Create a `.env` file in the project root:
-
-```env
-# Better Auth
-BETTER_AUTH_SECRET="replace-with-a-high-entropy-secret"
-BETTER_AUTH_URL="http://localhost:3000"
-
-# Active Directory (LDAPS)
-LDAP_URL="ldaps://ad.example.com:636"
-LDAP_DOMAIN="example.com"
-LDAP_NETBIOS_DOMAIN="EXAMPLE"
-LDAP_BASE_DN="DC=example,DC=com"
-
-# PostgreSQL (Dashboard & Audit Logs)
-DATABASE_HOST="127.0.0.1"
-DATABASE_PORT="5432"
-DATABASE_NAME="it_dashboard"
-DATABASE_USER="postgres"
-DATABASE_PASSWORD="your-password"
-
-# MSSQL (Mobile POS)
-VALKIRE_DATABASE_URL="Server=db.example.com,1433;Database=valkire;User Id=user;Password=pass;Encrypt=true;"
-
-# Optional: LibreOffice binary path (if not in PATH)
-# LIBREOFFICE_PATH="/usr/bin/soffice"
-
-# Retention & Backups
-AUDIT_RETENTION_DAYS="90"
-BACKUP_RETENTION_DAYS="14"
-```
 
 ### 3. Run Locally
 
