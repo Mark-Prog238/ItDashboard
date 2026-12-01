@@ -18,7 +18,7 @@ const USERNAME_REGEX = /^[a-zA-Z0-9._-]{1,64}$/;
 function escapeLdapFilter(value: string): string {
   return value.replace(
     /[\\*()\0]/g,
-    (c) => "\\" + c.charCodeAt(0).toString(16).padStart(2, "0")
+    (c) => "\\" + c.charCodeAt(0).toString(16).padStart(2, "0"),
   );
 }
 
@@ -35,7 +35,7 @@ function buildTlsOptions(): { ca?: Buffer[]; rejectUnauthorized: boolean } {
 
   if (process.env.LDAP_TLS_REJECT_UNAUTHORIZED === "false") {
     log.warn(
-      "LDAP TLS certificate verification is disabled via LDAP_TLS_REJECT_UNAUTHORIZED=false"
+      "LDAP TLS certificate verification is disabled via LDAP_TLS_REJECT_UNAUTHORIZED=false",
     );
     return { rejectUnauthorized: false };
   }
@@ -45,7 +45,7 @@ function buildTlsOptions(): { ca?: Buffer[]; rejectUnauthorized: boolean } {
 
 export async function verifyLdapCredentials(
   inputUsername: string,
-  password: string
+  password: string,
 ): Promise<LdapUser | null> {
   if (!inputUsername?.trim() || !password) return null;
 
@@ -56,12 +56,21 @@ export async function verifyLdapCredentials(
   if (!USERNAME_REGEX.test(username)) return null;
 
   // Privzete vrednosti omogočajo delovanje tudi v Docker kontejnerju, če .env ni posredovan prek env_file
-  const netbiosDomain = process.env.LDAP_NETBIOS_DOMAIN || "SHVE";
-  const ldapUrl = process.env.LDAP_URL || "ldaps://10.180.251.4:636";
-  const baseDn =
-    process.env.LDAP_BASE_DN || "OU=Users,OU=SI-BP,DC=shvenergy,DC=corp";
+  const netbiosDomain = process.env.LDAP_NETBIOS_DOMAIN;
+  const ldapUrl = process.env.LDAP_URL;
+  const baseDn = process.env.LDAP_BASE_DN;
 
   let client: Client | null = null;
+  if (!netbiosDomain || !ldapUrl || !baseDn) {
+    log.error(
+      { netbiosDomain, ldapUrl, baseDn },
+      "LDAP configuration is incomplete. Please set LDAP_NETBIOS_DOMAIN, LDAP_URL, and LDAP_BASE_DN in your environment.",
+    );
+    console.log(
+      "LDAP configuration is incomplete. Please set LDAP_NETBIOS_DOMAIN, LDAP_URL, and LDAP_BASE_DN in your environment.",
+    );
+    return null;
+  }
 
   try {
     client = new Client({
@@ -85,7 +94,7 @@ export async function verifyLdapCredentials(
     if (!entry) {
       log.warn(
         { username, baseDn },
-        "LDAP bind succeeded but no Active Directory user entry was found"
+        "LDAP bind succeeded but no Active Directory user entry was found",
       );
       return null;
     }

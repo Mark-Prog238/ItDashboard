@@ -25,7 +25,7 @@ export const getCachedSession = cache(async () => {
 export const getCachedUserGroups = cache(
   async (userId: string): Promise<string[] | null> => {
     return getUserGroups(userId);
-  }
+  },
 );
 
 export type CachedSession = NonNullable<
@@ -34,16 +34,22 @@ export type CachedSession = NonNullable<
 
 export function hasGroupsPermission(
   permission: PagePermission,
-  userGroups: readonly string[] | null | undefined
+  userGroups: readonly string[] | null | undefined,
 ): boolean {
   if (!userGroups?.length) return false;
   const allowedGroups = PAGE_GROUP_PERMISSIONS[permission];
+  console.log(
+    "Checking permission:",
+    permission,
+    "for user groups:",
+    userGroups,
+  );
   return allowedGroups.some((group) => userGroups.includes(group));
 }
 
 export async function isUserAuthorized(
   permission: PagePermission,
-  userId?: string
+  userId?: string,
 ): Promise<boolean> {
   if (!userId) return false;
 
@@ -52,7 +58,7 @@ export async function isUserAuthorized(
 }
 
 export async function hasPagePermission(
-  permission: PagePermission
+  permission: PagePermission,
 ): Promise<boolean> {
   const session = await getCachedSession();
   if (!session?.user?.id) return false;
@@ -63,7 +69,7 @@ export async function hasPagePermission(
 export async function requireAuthorized(
   permission: PagePermission,
   actionName: string,
-  resourceType = "unknown"
+  resourceType = "unknown",
 ): Promise<
   | { ok: true; session: CachedSession; groups: string[] }
   | { ok: false; error: string }
@@ -72,7 +78,7 @@ export async function requireAuthorized(
   if (!session?.user?.id) {
     log.warn(
       { permission, actionName, resourceType },
-      "Denied unauthenticated action attempt"
+      "Denied unauthenticated action attempt",
     );
     await logAudit({
       userId: null,
@@ -95,7 +101,7 @@ export async function requireAuthorized(
         actionName,
         resourceType,
       },
-      "Denied unauthorized action attempt"
+      "Denied unauthorized action attempt",
     );
     await logAudit({
       userId: session.user.id,
@@ -112,7 +118,7 @@ export async function requireAuthorized(
 }
 
 export function getDefaultLandingRoute(
-  userGroups: readonly string[] = []
+  userGroups: readonly string[] = [],
 ): string {
   void userGroups;
   return "/dashboard";
