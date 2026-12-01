@@ -154,17 +154,17 @@ function formatVrstaName(type: string): string {
   switch (type.trim().toUpperCase()) {
     case "P":
     case "PREVZEM":
-      return "PREVZEM";
+      return "Prevzem";
     case "Z":
     case "ZAMENJAVA":
     case "MENJAVA":
-      return "MENJAVA";
+      return "Menjava";
     case "V":
     case "VRAČILO":
     case "VRACILO":
-      return "VRACILO";
+      return "Vračilo";
     default:
-      return "PREVZEM";
+      return "Prevzem";
   }
 }
 
