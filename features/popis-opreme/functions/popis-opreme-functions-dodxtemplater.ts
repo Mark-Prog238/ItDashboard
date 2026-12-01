@@ -55,52 +55,52 @@ const opremaItemSchema = z.object({
   zapSt: z.string().trim().max(16).optional().default(""),
   vrstaOpreme: z
     .string()
-    .uppercase()
     .trim()
+    .toUpperCase()
     .min(1, "Vrsta opreme je obvezna.")
     .max(120, "Vrsta opreme je predolga."),
-  modelOpreme: z.string().uppercase().trim().max(150).optional().default(""),
-  serStOpreme: z.string().uppercase().trim().max(120).optional().default(""),
-  oprOpreme: z.string().uppercase().trim().max(120).optional().default(""),
-  stanje: z.string().uppercase().trim().min(1).max(40).default("Novo"),
-  zapS: z.string().uppercase().trim().max(16).optional(),
+  modelOpreme: z.string().trim().toUpperCase().max(150).optional().default(""),
+  serStOpreme: z.string().trim().toUpperCase().max(120).optional().default(""),
+  oprOpreme: z.string().trim().toUpperCase().max(120).optional().default(""),
+  stanje: z.string().trim().toUpperCase().min(1).max(40).default("Novo"),
+  zapS: z.string().trim().max(16).optional(),
 });
 
 const primopredajaSchema = z
   .object({
     recepiant: z
       .string()
-      .uppercase()
       .trim()
+      .toUpperCase()
       .min(1, "Prejemnik (Ime in Priimek) je obvezen.")
       .max(120, "Ime prejemnika je predolgo."),
     oddelek: z
       .string()
-      .uppercase()
       .trim()
+      .toUpperCase()
       .min(1, "Oddelek / lokacija je obvezen podatek.")
       .max(120, "Ime oddelka je predolgo."),
     vrstaPrimopredaje: z
       .string()
-      .uppercase()
+      .toUpperCase()
       .trim()
       .min(1, "Vrsta primopredaje je obvezna.")
       .max(32),
     razlozOpomba: z
       .string()
-      .uppercase()
       .trim()
+      .toUpperCase()
       .max(1000)
       .optional()
       .default(""),
     responsablePerson: z
       .string()
-      .uppercase()
       .trim()
+      .toUpperCase()
       .max(120)
       .optional()
       .default(""),
-    date: z.string().uppercase().trim().max(40).optional(),
+    date: z.string().trim().max(40).optional(),
     pOprema: z
       .array(opremaItemSchema)
       .max(100, "Seznam prevzete opreme lahko vsebuje največ 100 vrstic."),
