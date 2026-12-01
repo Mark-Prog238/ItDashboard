@@ -133,7 +133,7 @@ const primopredajaSchema = z
 const formatSchema = z.enum(["docx", "pdf"]);
 
 function fileNamePrefix(type: string): string {
-  switch (type.trim().toLowerCase()) {
+  switch (type.trim().toUpperCase()) {
     case "p":
     case "prevzem":
       return "P";
@@ -347,7 +347,7 @@ export const pripraviPopisFile = async (
     const vrstaRaw = data.vrstaPrimopredaje.trim();
     const vrstaWord = formatVrstaName(vrstaRaw);
     const isPrevzem =
-      vrstaRaw.toUpperCase() === "P" || vrstaWord.toLowerCase() === "prevzem";
+      vrstaRaw.toUpperCase() === "P" || vrstaWord.toUpperCase() === "PREVZEM";
     const prikaziVrnjeno = !isPrevzem && (data.vOprema?.length ?? 0) > 0;
 
     const primaryEquipmentList =
