@@ -55,36 +55,52 @@ const opremaItemSchema = z.object({
   zapSt: z.string().trim().max(16).optional().default(""),
   vrstaOpreme: z
     .string()
+    .uppercase()
     .trim()
     .min(1, "Vrsta opreme je obvezna.")
     .max(120, "Vrsta opreme je predolga."),
-  modelOpreme: z.string().trim().max(150).optional().default(""),
-  serStOpreme: z.string().trim().max(120).optional().default(""),
-  oprOpreme: z.string().trim().max(120).optional().default(""),
-  stanje: z.string().trim().min(1).max(40).default("Novo"),
-  zapS: z.string().trim().max(16).optional(),
+  modelOpreme: z.string().uppercase().trim().max(150).optional().default(""),
+  serStOpreme: z.string().uppercase().trim().max(120).optional().default(""),
+  oprOpreme: z.string().uppercase().trim().max(120).optional().default(""),
+  stanje: z.string().uppercase().trim().min(1).max(40).default("Novo"),
+  zapS: z.string().uppercase().trim().max(16).optional(),
 });
 
 const primopredajaSchema = z
   .object({
     recepiant: z
       .string()
+      .uppercase()
       .trim()
       .min(1, "Prejemnik (Ime in Priimek) je obvezen.")
       .max(120, "Ime prejemnika je predolgo."),
     oddelek: z
       .string()
+      .uppercase()
       .trim()
       .min(1, "Oddelek / lokacija je obvezen podatek.")
       .max(120, "Ime oddelka je predolgo."),
     vrstaPrimopredaje: z
       .string()
+      .uppercase()
       .trim()
       .min(1, "Vrsta primopredaje je obvezna.")
       .max(32),
-    razlozOpomba: z.string().trim().max(1000).optional().default(""),
-    responsablePerson: z.string().trim().max(120).optional().default(""),
-    date: z.string().trim().max(40).optional(),
+    razlozOpomba: z
+      .string()
+      .uppercase()
+      .trim()
+      .max(1000)
+      .optional()
+      .default(""),
+    responsablePerson: z
+      .string()
+      .uppercase()
+      .trim()
+      .max(120)
+      .optional()
+      .default(""),
+    date: z.string().uppercase().trim().max(40).optional(),
     pOprema: z
       .array(opremaItemSchema)
       .max(100, "Seznam prevzete opreme lahko vsebuje največ 100 vrstic."),
@@ -152,7 +168,11 @@ function formatVrstaName(type: string): string {
   }
 }
 
-function sanitizeFilenameSegment(raw: string, fallback: string, maxLength = 60): string {
+function sanitizeFilenameSegment(
+  raw: string,
+  fallback: string,
+  maxLength = 60,
+): string {
   const cleaned = path
     .basename(raw.replace(/\\/g, "/"))
     .replace(/\.\.+/g, "")
@@ -191,7 +211,9 @@ function getSofficeCandidates(): string[] {
   return ["libreoffice", "soffice", "/usr/bin/libreoffice", "/usr/bin/soffice"];
 }
 
-async function convertDocxToPdfWithLibreOffice(docxBuffer: Buffer): Promise<Buffer> {
+async function convertDocxToPdfWithLibreOffice(
+  docxBuffer: Buffer,
+): Promise<Buffer> {
   const candidates = getSofficeCandidates();
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "libreoffice-"));
   const tempProfileDir = path.join(tempDir, "profile");
@@ -224,7 +246,7 @@ async function convertDocxToPdfWithLibreOffice(docxBuffer: Buffer): Promise<Buff
             timeout: 30_000,
             maxBuffer: 10 * 1024 * 1024,
             windowsHide: true,
-          }
+          },
         );
         converted = true;
         break;
@@ -239,11 +261,11 @@ async function convertDocxToPdfWithLibreOffice(docxBuffer: Buffer): Promise<Buff
     if (!converted) {
       log.error(
         { err: lastError, candidates },
-        "LibreOffice PDF conversion failed"
+        "LibreOffice PDF conversion failed",
       );
       if (getErrorCode(lastError) === "ENOENT") {
         throw new Error(
-          "LibreOffice (libreoffice/soffice) ni bil najden v sistemu za pretvorbo v PDF."
+          "LibreOffice (libreoffice/soffice) ni bil najden v sistemu za pretvorbo v PDF.",
         );
       }
       throw new Error("Pretvorba dokumenta v PDF ni uspela.");
@@ -257,12 +279,12 @@ async function convertDocxToPdfWithLibreOffice(docxBuffer: Buffer): Promise<Buff
 
 export const pripraviPopisFile = async (
   customData: PrimopredajaData,
-  format: PrimopredajaFormat = "docx"
+  format: PrimopredajaFormat = "docx",
 ): Promise<GeneratePrimopredajaResult> => {
   const authz = await requireAuthorized(
     "PRIMOPREDAJA_VIEW",
     "primopredaja_generate",
-    "primopredaja"
+    "primopredaja",
   );
   if (!authz.ok) {
     return { ok: false, error: authz.error };
@@ -293,7 +315,7 @@ export const pripraviPopisFile = async (
           message: i.message,
         })),
       },
-      "Primopredaja payload validation failed"
+      "Primopredaja payload validation failed",
     );
     await logAudit({
       userId: authz.session.user.id,
@@ -329,11 +351,11 @@ export const pripraviPopisFile = async (
     const prikaziVrnjeno = !isPrevzem && (data.vOprema?.length ?? 0) > 0;
 
     const primaryEquipmentList =
-      data.pOprema.length > 0 ? data.pOprema : data.vOprema ?? [];
+      data.pOprema.length > 0 ? data.pOprema : (data.vOprema ?? []);
     const opremaNames = primaryEquipmentList
       .map(
         (oprema) =>
-          `${oprema.vrstaOpreme || "Oprema"}-${oprema.oprOpreme || oprema.serStOpreme || ""}`
+          `${oprema.vrstaOpreme || "Oprema"}-${oprema.oprOpreme || oprema.serStOpreme || ""}`,
       )
       .join("_");
 
@@ -400,7 +422,7 @@ export const pripraviPopisFile = async (
           format: "docx",
           outputFileName,
         },
-        "Generated Primopredaja DOCX document"
+        "Generated Primopredaja DOCX document",
       );
       return {
         ok: true,
@@ -436,7 +458,7 @@ export const pripraviPopisFile = async (
         format: "pdf",
         outputFileName,
       },
-      "Generated Primopredaja PDF document"
+      "Generated Primopredaja PDF document",
     );
 
     return {
@@ -448,7 +470,7 @@ export const pripraviPopisFile = async (
   } catch (err: unknown) {
     log.error(
       { err, userId: authz.session.user.id, format: parsedFormat.data },
-      "Primopredaja document generation error"
+      "Primopredaja document generation error",
     );
     await logAudit({
       userId: authz.session.user.id,
