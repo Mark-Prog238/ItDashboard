@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Search } from "lucide-react";
+import { useTranslations } from "@/lib/i18n/client";
 import { NAVBAR_ICON_LIST, NavIcon } from "../icon-registry";
 
 interface IconPickerProps {
@@ -11,6 +12,7 @@ interface IconPickerProps {
 }
 
 export function IconPicker({ value, onChange }: IconPickerProps) {
+    const t = useTranslations();
     const [query, setQuery] = useState("");
 
     const filtered = useMemo(() => {
@@ -46,8 +48,8 @@ export function IconPicker({ value, onChange }: IconPickerProps) {
                     <Input
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
-                        aria-label="Search icons"
-                        placeholder="Search icons (e.g. server, shield, globe)..."
+                        aria-label={t("settings.searchIcons")}
+                        placeholder={t("settings.searchIconsPlaceholder")}
                         className="pl-8"
                     />
                 </div>
@@ -56,7 +58,7 @@ export function IconPicker({ value, onChange }: IconPickerProps) {
             <div className="max-h-44 overflow-y-auto rounded-lg border bg-muted/20 p-2">
                 {filtered.length === 0 ? (
                     <p className="py-6 text-center text-xs text-muted-foreground">
-                        No icons match &ldquo;{query}&rdquo;.
+                        {t("settings.noIconsMatch", { query })}
                     </p>
                 ) : (
                     <div className="grid grid-cols-6 sm:grid-cols-8 gap-1.5">
@@ -68,7 +70,7 @@ export function IconPicker({ value, onChange }: IconPickerProps) {
                                     key={entry.name}
                                     type="button"
                                     title={`${entry.label} (${entry.name})`}
-                                    aria-label={`${entry.label} icon`}
+                                    aria-label={t("settings.iconTooltip", { label: entry.label })}
                                     aria-pressed={isSelected}
                                     onClick={() => onChange(entry.name)}
                                     className={`flex flex-col items-center justify-center rounded-md p-2 transition-colors border ${

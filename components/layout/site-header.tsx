@@ -3,13 +3,17 @@
 import { PanelLeftIcon } from "lucide-react";
 import { SearchForm } from "./search-form";
 import { ThemeToggle } from "./theme-toggle";
+import { LanguageToggle } from "./language-toggle";
 import { BrandLogo } from "./brand-logo";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { useSidebar } from "@/components/ui/sidebar";
+import { useTranslations } from "@/lib/i18n/client";
 
 export function SiteHeader() {
   const { toggleSidebar } = useSidebar();
+  const t = useTranslations();
+  const toggleLabel = t("common.toggleSidebar");
 
   return (
     <header className="sticky top-0 z-50 flex w-full items-center border-b bg-background/95 backdrop-blur-xs">
@@ -19,12 +23,12 @@ export function SiteHeader() {
           className="h-8 w-8 shrink-0"
           variant="ghost"
           size="icon"
-          aria-label="Toggle sidebar"
-          title="Toggle sidebar"
+          aria-label={toggleLabel}
+          title={toggleLabel}
           onClick={toggleSidebar}
         >
           <PanelLeftIcon className="size-4" />
-          <span className="sr-only">Toggle sidebar</span>
+          <span className="sr-only">{toggleLabel}</span>
         </Button>
         <Separator
           orientation="vertical"
@@ -37,6 +41,7 @@ export function SiteHeader() {
         />
         <div className="ml-auto flex items-center gap-2">
           <SearchForm className="w-36 sm:w-60" />
+          <LanguageToggle variant="ghost" />
           <ThemeToggle />
         </div>
       </div>

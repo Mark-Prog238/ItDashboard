@@ -8,6 +8,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { requireAuthorized } from "@/features/auth/functions/auth-ldap-helper";
 import { ServiceStatusPanel } from "@/features/service-status/components/service-status-panel";
 import { getServicesStatus } from "@/features/service-status/queries/status-queries";
+import { getServerLocale } from "@/lib/i18n/server";
+import { createTranslator } from "@/lib/i18n/translate";
 
 function StatusPageSkeleton() {
   return (
@@ -33,17 +35,21 @@ function StatusPageSkeleton() {
 }
 
 async function ServicesStatusContent() {
-  const authResult = await requireAuthorized(
-    "SERVICES_STATUS_VIEW",
-    "services_status_view",
-    "service_status"
-  );
+  const [authResult, locale] = await Promise.all([
+    requireAuthorized(
+      "SERVICES_STATUS_VIEW",
+      "services_status_view",
+      "service_status"
+    ),
+    getServerLocale(),
+  ]);
+  const t = createTranslator(locale);
 
   if (!authResult.ok) {
     return (
       <UnauthorizedState
-        title="Access Restricted"
-        description="You do not have permission to view External IT Services Status."
+        title={t("common.accessRestricted")}
+        description={t("common.accessRestrictedDescription")}
       />
     );
   }
@@ -53,16 +59,16 @@ async function ServicesStatusContent() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Security & Status"
-        title="IT & Microsoft Cloud Services Status"
-        description="Live operational health, active incidents, and upstream check timestamps for Microsoft 365, Azure, Cloudflare, GitHub, Atlassian, and Google Cloud."
+        eyebrow={t("status.eyebrow")}
+        title={t("status.pageTitle")}
+        description={t("status.pageDesc")}
         actions={
           <Link
             href="/security/advisories"
             className={buttonVariants({ variant: "outline", size: "default" })}
           >
             <ShieldAlertIcon className="size-4" />
-            Security Advisories
+            {t("nav.items.security-advisories")}
           </Link>
         }
       />

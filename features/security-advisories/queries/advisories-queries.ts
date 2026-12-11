@@ -19,8 +19,17 @@ const log = createChildLogger("security-advisories");
 const UBUNTU_USN_URL = "https://ubuntu.com/security/notices.json?limit=30";
 const CISA_KEV_URL =
   "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json";
-const NVD_CVE_URL =
-  "https://services.nvd.nist.gov/rest/json/cves/2.0?resultsPerPage=20";
+
+function buildNvdCveUrl(nowMs = Date.now()): string {
+  const end = new Date(nowMs);
+  const start = new Date(nowMs - 30 * 24 * 60 * 60 * 1000);
+  const params = new URLSearchParams({
+    resultsPerPage: "25",
+    pubStartDate: start.toISOString(),
+    pubEndDate: end.toISOString(),
+  });
+  return `https://services.nvd.nist.gov/rest/json/cves/2.0?${params.toString()}`;
+}
 
 const ALLOWED_FEED_HOSTS = new Set<string>([
   "ubuntu.com",
@@ -28,11 +37,12 @@ const ALLOWED_FEED_HOSTS = new Set<string>([
   "services.nvd.nist.gov",
 ]);
 
-const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 8000;
 
 interface CachedSourceSnapshot {
   items: SecurityAdvisory[];
+  kevIds?: string[];
   capturedAt: string;
 }
 
@@ -139,7 +149,56 @@ function inferUbuntuSeverity(
   ) {
     return "Medium";
   }
-  return "Medium";
+  return "Low";
+}
+
+async function readResponseTextWithLimit(
+  response: Response,
+  maxBytes: number
+): Promise<string> {
+  const contentLengthHeader = response.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declaredBytes = Number(contentLengthHeader);
+    if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
+      throw new Error(`Response exceeded ${maxBytes} byte limit.`);
+    }
+  }
+
+  if (!response.body) {
+    const text = await response.text();
+    if (Buffer.byteLength(text, "utf8") > maxBytes) {
+      throw new Error(`Response exceeded ${maxBytes} byte limit.`);
+    }
+    return text;
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error(`Response exceeded ${maxBytes} byte limit.`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const merged = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder("utf-8").decode(merged);
 }
 
 async function fetchAllowlistedJson(rawUrl: string): Promise<unknown> {
@@ -158,11 +217,7 @@ async function fetchAllowlistedJson(rawUrl: string): Promise<unknown> {
     throw new Error(`HTTP ${response.status} from ${safeUrl.hostname}`);
   }
 
-  const text = await response.text();
-  if (Buffer.byteLength(text, "utf8") > MAX_RESPONSE_BYTES) {
-    throw new Error(`Response exceeded ${MAX_RESPONSE_BYTES} byte limit.`);
-  }
-
+  const text = await readResponseTextWithLimit(response, MAX_RESPONSE_BYTES);
   return JSON.parse(text) as unknown;
 }
 
@@ -271,6 +326,26 @@ const cisaKevItemSchema = z
   })
   .loose();
 
+function extractCisaKevIds(payload: unknown): string[] {
+  const root =
+    payload && typeof payload === "object"
+      ? (payload as Record<string, unknown>)
+      : {};
+  const rawVulns = Array.isArray(root.vulnerabilities)
+    ? root.vulnerabilities
+    : [];
+  const ids: string[] = [];
+  for (const raw of rawVulns) {
+    if (raw && typeof raw === "object" && "cveID" in raw) {
+      const cveId = (raw as { cveID?: unknown }).cveID;
+      if (typeof cveId === "string" && cveId.trim()) {
+        ids.push(cveId.trim().toUpperCase());
+      }
+    }
+  }
+  return ids;
+}
+
 function parseCisaKev(
   payload: unknown,
   fallbackIso: string
@@ -372,9 +447,9 @@ function extractNvdMetrics(metrics: Record<string, unknown> | undefined): {
 } {
   if (!metrics) return { score: null, severity: null };
   for (const key of [
+    "cvssMetricV40",
     "cvssMetricV31",
     "cvssMetricV30",
-    "cvssMetricV40",
     "cvssMetricV2",
   ]) {
     const arr = metrics[key];
@@ -391,8 +466,11 @@ function extractNvdMetrics(metrics: Record<string, unknown> | undefined): {
         typeof rawScore === "number" && Number.isFinite(rawScore)
           ? rawScore
           : null;
-      const severity = typeof rawSev === "string" ? rawSev : null;
-      return { score, severity };
+      const severity =
+        typeof rawSev === "string" && rawSev.trim() ? rawSev.trim() : null;
+      if (score !== null || severity !== null) {
+        return { score, severity };
+      }
     }
   }
   return { score: null, severity: null };
@@ -451,6 +529,7 @@ function parseNvdCves(
 interface SourceFetchOutcome {
   status: AdvisorySourceStatus;
   items: SecurityAdvisory[];
+  kevIds?: string[];
 }
 
 async function fetchSourceSafely(
@@ -463,7 +542,13 @@ async function fetchSourceSafely(
   try {
     const payload = await fetchAllowlistedJson(url);
     const items = parser(payload, checkedAt);
-    sourceFallbackCache.set(source, { items, capturedAt: checkedAt });
+    const kevIds =
+      source === "cisa-kev" ? extractCisaKevIds(payload) : undefined;
+    sourceFallbackCache.set(source, {
+      items,
+      kevIds,
+      capturedAt: checkedAt,
+    });
     return {
       status: {
         source,
@@ -473,6 +558,7 @@ async function fetchSourceSafely(
         checkedAt,
       },
       items,
+      kevIds,
     };
   } catch (err) {
     const errMsg =
@@ -495,6 +581,7 @@ async function fetchSourceSafely(
         checkedAt,
       },
       items: fallbackItems,
+      kevIds: cached?.kevIds,
     };
   }
 }
@@ -504,13 +591,9 @@ export async function getSecurityAdvisories(): Promise<SecurityAdvisoriesResult>
   cacheTag(CACHE_TAGS.securityAdvisories);
   cacheTag(CACHE_TAGS.securityAdvisoriesUbuntu);
   cacheTag(CACHE_TAGS.securityAdvisoriesCve);
-  cacheLife({
-    stale: 300,
-    revalidate: 900,
-    expire: 3600,
-  });
 
   const fetchedAt = new Date().toISOString();
+  const nvdUrl = buildNvdCveUrl(Date.parse(fetchedAt));
 
   const settled = await Promise.allSettled([
     fetchSourceSafely(
@@ -530,7 +613,7 @@ export async function getSecurityAdvisories(): Promise<SecurityAdvisoriesResult>
     fetchSourceSafely(
       "nvd-cve",
       "NIST NVD CVE Feed",
-      NVD_CVE_URL,
+      nvdUrl,
       parseNvdCves,
       fetchedAt
     ),
@@ -538,6 +621,7 @@ export async function getSecurityAdvisories(): Promise<SecurityAdvisoriesResult>
 
   const sources: AdvisorySourceStatus[] = [];
   const allItems: SecurityAdvisory[] = [];
+  const kevIds = new Set<string>();
 
   const fallbackMeta: { source: AdvisorySource; label: string }[] = [
     { source: "ubuntu-usn", label: "Ubuntu Security Notices (USN)" },
@@ -549,6 +633,9 @@ export async function getSecurityAdvisories(): Promise<SecurityAdvisoriesResult>
     if (res.status === "fulfilled") {
       sources.push(res.value.status);
       allItems.push(...res.value.items);
+      for (const cveId of res.value.kevIds ?? []) {
+        kevIds.add(cveId.toUpperCase());
+      }
     } else {
       const meta = fallbackMeta[idx];
       sources.push({
@@ -562,14 +649,31 @@ export async function getSecurityAdvisories(): Promise<SecurityAdvisoriesResult>
     }
   });
 
-  const kevIds = new Set(
-    allItems
-      .filter((a) => a.source === "cisa-kev" || a.isActivelyExploited)
-      .map((a) => a.id.toUpperCase())
-  );
+  if (sources.some((s) => !s.ok)) {
+    cacheLife({
+      stale: 30,
+      revalidate: 60,
+      expire: 120,
+    });
+  } else {
+    cacheLife({
+      stale: 300,
+      revalidate: 900,
+      expire: 3600,
+    });
+  }
+
+  for (const item of allItems) {
+    if (item.source === "cisa-kev" || item.isActivelyExploited) {
+      kevIds.add(item.id.toUpperCase());
+    }
+  }
 
   const enriched = allItems.map((item) => {
-    if (kevIds.has(item.id.toUpperCase())) {
+    const matchesKev =
+      kevIds.has(item.id.toUpperCase()) ||
+      item.affectedProducts.some((p) => kevIds.has(p.toUpperCase()));
+    if (matchesKev) {
       return {
         ...item,
         isActivelyExploited: true,

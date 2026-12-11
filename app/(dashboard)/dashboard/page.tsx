@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { getServerLocale } from "@/lib/i18n/server";
+import { createTranslator } from "@/lib/i18n/translate";
 import {
   getCachedSession,
   getCachedUserGroups,
@@ -49,10 +51,14 @@ function DashboardSkeleton() {
 }
 
 async function DashboardOverviewContent() {
-  const session = await getCachedSession();
+  const [session, locale] = await Promise.all([
+    getCachedSession(),
+    getServerLocale(),
+  ]);
   if (!session?.user?.id) {
     redirect("/");
   }
+  const t = createTranslator(locale);
 
   const groups = (await getCachedUserGroups(session.user.id)) ?? [];
 
@@ -73,6 +79,7 @@ async function DashboardOverviewContent() {
         ? getMobilePosSummary({
             canViewDevices: permissions.canViewPosDevices,
             canViewUsers: permissions.canViewPosUsers,
+            locale,
           }).catch(() => null)
         : Promise.resolve(null),
       permissions.canViewAdvisories
@@ -95,6 +102,7 @@ async function DashboardOverviewContent() {
       total: posSummary.totalDevices,
       online: posSummary.onlineDevices,
       offline: posSummary.offlineDevices,
+      distinctPremises: posSummary.distinctPremises,
       byPremise: posSummary.premiseBreakdown.map((b) => ({
         premise: b.premise,
         online: b.online,
@@ -109,6 +117,7 @@ async function DashboardOverviewContent() {
       total: posSummary.totalUsers,
       withVat: posSummary.usersWithVat,
       withoutVat: Math.max(0, posSummary.totalUsers - posSummary.usersWithVat),
+      withEmail: posSummary.usersWithEmail,
     };
   }
 
@@ -140,6 +149,8 @@ async function DashboardOverviewContent() {
       operational: statusRes.summary.operational,
       degraded: statusRes.summary.degraded,
       outage: statusRes.summary.outage,
+      maintenance: statusRes.summary.maintenance,
+      unknown: statusRes.summary.unknown,
       activeIncidents: statusRes.summary.activeIncidents,
       services: statusRes.services.map((s) => ({
         id: s.id,
@@ -162,33 +173,34 @@ async function DashboardOverviewContent() {
       allocatedVcpu: hypervRes.summary.allocatedVcpu,
       allocatedRamGb: hypervRes.summary.allocatedRamGb,
       byStatus: [
-        { status: "Running", count: hypervRes.summary.runningVms },
-        { status: "Stopped", count: hypervRes.summary.stoppedVms },
-        { status: "Paused", count: hypervRes.summary.pausedVms },
-        { status: "Maintenance", count: hypervRes.summary.maintenanceVms },
+        { status: "running", count: hypervRes.summary.runningVms },
+        { status: "stopped", count: hypervRes.summary.stoppedVms },
+        { status: "paused", count: hypervRes.summary.pausedVms },
+        { status: "maintenance", count: hypervRes.summary.maintenanceVms },
+        { status: "decommissioned", count: hypervRes.summary.decommissionedVms },
       ],
     };
   }
 
   let audit: DashboardAuditSummary | undefined;
   if (permissions.canViewAdminLogs && auditRes) {
-    const successItem = auditRes.statusBreakdown.find(
-      (b) => b.status === "success"
-    );
+    const recentSuccess7d = auditRes.dailySeries
+      .slice(-7)
+      .reduce((acc, point) => acc + point.success, 0);
     audit = {
       total: auditRes.totalActive,
-      recentSuccess: successItem?.count ?? 0,
+      recentSuccess: recentSuccess7d,
       recentDenied: auditRes.deniedLast7d,
       recentFailureOrError: auditRes.failureOrErrorLast7d,
       byStatus: auditRes.statusBreakdown.map((b) => ({
-        status: b.label,
+        status: b.status,
         count: b.count,
       })),
     };
   }
 
   const data: DashboardOverviewData = {
-    userName: session.user.name || session.user.email || "Operator",
+    userName: session.user.name || session.user.email || t("dashboard.operatorFallback"),
     userEmail: session.user.email || "",
     userGroupsCount: groups.length,
     permissions,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,9 +28,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
+import { useLocale } from "@/lib/i18n/client";
+import { pluralSl } from "@/lib/i18n/config";
 import { Plus, Trash2, FileSpreadsheet, Sparkles } from "lucide-react";
 
 export interface OpremaItem {
+  rowKey?: string;
   zapSt: string;
   vrstaOpreme: string;
   modelOpreme: string;
@@ -50,8 +53,10 @@ const MAX_EQUIPMENT_ROWS = 100;
 
 function normalizeStanje(raw: string | undefined): string {
   const val = (raw ?? "").trim().toLowerCase();
-  if (val === "rabljeno") return "Rabljeno";
-  if (val === "okvarjeno") return "Okvarjeno";
+  if (val === "rabljeno" || val === "used") return "Rabljeno";
+  if (val === "okvarjeno" || val === "faulty" || val === "broken") {
+    return "Okvarjeno";
+  }
   return "Novo";
 }
 
@@ -61,20 +66,42 @@ export function InlineOpremaTable({
   items,
   onChange,
 }: InlineOpremaTableProps) {
+  const { locale, t } = useLocale();
   const [pasteModalOpen, setPasteModalOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
+  const keyCounterRef = useRef(0);
+
+  const nextRowKey = () => {
+    keyCounterRef.current += 1;
+    return `oprema-row-${keyCounterRef.current}`;
+  };
+
+  const countUnit =
+    locale === "sl"
+      ? pluralSl(items.length, ["kos", "kosa", "kosi", "kosov"])
+      : items.length === 1
+        ? "item"
+        : "items";
+
+  const conditionLabels: Record<string, string> = {
+    Novo: t("primopredaja.table.conditions.Novo"),
+    Rabljeno: t("primopredaja.table.conditions.Rabljeno"),
+    Okvarjeno: t("primopredaja.table.conditions.Okvarjeno"),
+  };
 
   const handleAddRow = () => {
     if (items.length >= MAX_EQUIPMENT_ROWS) {
       toast.add({
-        title: "Dosežena omejitev vrstic",
-        description: `Seznam opreme lahko vsebuje največ ${MAX_EQUIPMENT_ROWS} vrstic.`,
+        title: t("primopredaja.table.maxRowsWarning", {
+          max: MAX_EQUIPMENT_ROWS,
+        }),
         type: "warning",
       });
       return;
     }
 
     const newItem: OpremaItem = {
+      rowKey: nextRowKey(),
       zapSt: String(items.length + 1),
       vrstaOpreme: "",
       modelOpreme: "",
@@ -103,16 +130,27 @@ export function InlineOpremaTable({
     onChange(updated);
   };
 
-  // Bulk Paste Parser (TSV from Excel/Sheets or semicolon/comma-separated with CRLF support)
   const handleParsePaste = () => {
-    if (!pasteText.trim()) return;
+    if (!pasteText.trim()) {
+      toast.add({
+        title: t("primopredaja.table.pasteEmptyWarning"),
+        type: "warning",
+      });
+      return;
+    }
 
     const lines = pasteText
       .trim()
       .split(/\r?\n/)
       .filter((line) => line.trim().length > 0);
 
-    if (lines.length === 0) return;
+    if (lines.length === 0) {
+      toast.add({
+        title: t("primopredaja.table.pasteEmptyWarning"),
+        type: "warning",
+      });
+      return;
+    }
 
     const existingFilled = items.filter(
       (item) =>
@@ -126,13 +164,35 @@ export function InlineOpremaTable({
       0,
       MAX_EQUIPMENT_ROWS - existingFilled.length
     );
+
+    if (remainingCapacity === 0) {
+      toast.add({
+        title: t("primopredaja.table.pasteFullWarning", {
+          max: MAX_EQUIPMENT_ROWS,
+        }),
+        type: "warning",
+      });
+      return;
+    }
+
     const boundedLines = lines.slice(0, remainingCapacity);
 
     if (lines.length > remainingCapacity) {
       toast.add({
-        title: "Seznam je bil skrajšan",
-        description: `Uvoženih je bilo prvih ${remainingCapacity} vrstic (največ ${MAX_EQUIPMENT_ROWS} vrstic).`,
+        title: t("primopredaja.table.pasteSuccessTitle"),
+        description: t("primopredaja.table.pasteTruncatedDesc", {
+          max: MAX_EQUIPMENT_ROWS,
+          count: remainingCapacity,
+        }),
         type: "warning",
+      });
+    } else {
+      toast.add({
+        title: t("primopredaja.table.pasteSuccessTitle"),
+        description: t("primopredaja.table.pasteSuccessDesc", {
+          count: boundedLines.length,
+        }),
+        type: "success",
       });
     }
 
@@ -146,6 +206,7 @@ export function InlineOpremaTable({
       const cols = line.split(delimiter).map((c) => c.trim());
 
       return {
+        rowKey: nextRowKey(),
         zapSt: String(startIndex + idx + 1),
         vrstaOpreme: cols[0] || "",
         modelOpreme: cols[1] || "",
@@ -170,12 +231,7 @@ export function InlineOpremaTable({
               {title}
             </span>
             <span className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-secondary-foreground font-mono tabular-nums">
-              {items.length}{" "}
-              {items.length === 1
-                ? "kos"
-                : items.length >= 2 && items.length <= 4
-                  ? "kosi"
-                  : "kosov"}
+              {items.length} {countUnit}
             </span>
           </div>
           {description && (
@@ -195,7 +251,7 @@ export function InlineOpremaTable({
               className="h-3.5 w-3.5 text-muted-foreground"
               aria-hidden="true"
             />
-            Prilepi iz Excela
+            {t("primopredaja.table.pasteExcel")}
           </Button>
 
           <Button
@@ -206,7 +262,7 @@ export function InlineOpremaTable({
             className="h-8 text-xs gap-1"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            Dodaj vrstico
+            {t("primopredaja.table.addRow")}
           </Button>
         </div>
       </div>
@@ -217,25 +273,25 @@ export function InlineOpremaTable({
           <TableHeader className="sticky top-0 bg-muted/90 z-10 border-b">
             <TableRow className="hover:bg-transparent">
               <TableHead className="w-12 text-center text-xs font-semibold">
-                #
+                {t("primopredaja.table.colIndex")}
               </TableHead>
               <TableHead className="w-[170px] min-w-[140px] text-xs font-semibold">
-                Vrsta opreme
+                {t("primopredaja.table.colType")}
               </TableHead>
               <TableHead className="w-[190px] min-w-[160px] text-xs font-semibold">
-                Model opreme
+                {t("primopredaja.table.colModel")}
               </TableHead>
               <TableHead className="w-[160px] min-w-[140px] text-xs font-semibold">
-                Serijska št.
+                {t("primopredaja.table.colSerial")}
               </TableHead>
               <TableHead className="w-[150px] min-w-[120px] text-xs font-semibold">
-                Inv. št. (OPR)
+                {t("primopredaja.table.colAssetTag")}
               </TableHead>
               <TableHead className="w-[125px] min-w-[110px] text-xs font-semibold">
-                Stanje
+                {t("primopredaja.table.colCondition")}
               </TableHead>
               <TableHead className="w-11 text-center">
-                <span className="sr-only">Dejanja</span>
+                <span className="sr-only">{t("common.actions")}</span>
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -252,11 +308,10 @@ export function InlineOpremaTable({
                       aria-hidden="true"
                     />
                     <p className="font-medium text-foreground text-xs">
-                      Ni dodane opreme
+                      {t("primopredaja.table.emptyTableTitle")}
                     </p>
                     <p className="text-xs text-muted-foreground max-w-sm">
-                      Začni z vnosom s klikom na gumb spodaj ali prilepi seznam
-                      neposredno iz Excela.
+                      {t("primopredaja.table.emptyTableDesc")}
                     </p>
                     <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
                       <Button
@@ -267,7 +322,7 @@ export function InlineOpremaTable({
                         className="h-7 text-xs"
                       >
                         <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
-                        Dodaj prvo vrstico
+                        {t("primopredaja.table.addFirstRow")}
                       </Button>
                       <Button
                         type="button"
@@ -280,7 +335,7 @@ export function InlineOpremaTable({
                           className="h-3.5 w-3.5 mr-1"
                           aria-hidden="true"
                         />
-                        Uvozi iz preglednice
+                        {t("primopredaja.table.importFromSheet")}
                       </Button>
                     </div>
                   </div>
@@ -289,7 +344,7 @@ export function InlineOpremaTable({
             ) : (
               items.map((item, index) => (
                 <TableRow
-                  key={index}
+                  key={item.rowKey ?? `fallback-row-${index}`}
                   className="hover:bg-muted/30 transition-colors"
                 >
                   <TableCell className="text-center font-mono text-xs text-muted-foreground tabular-nums p-2">
@@ -298,8 +353,8 @@ export function InlineOpremaTable({
 
                   <TableCell className="p-1.5">
                     <Input
-                      aria-label={`Vrsta opreme za vrstico ${index + 1}`}
-                      placeholder="npr. Prenosnik"
+                      aria-label={`${t("primopredaja.table.colType")} ${index + 1}`}
+                      placeholder={t("primopredaja.table.typePlaceholder")}
                       value={item.vrstaOpreme}
                       onChange={(e) =>
                         handleCellChange(index, "vrstaOpreme", e.target.value)
@@ -310,8 +365,8 @@ export function InlineOpremaTable({
 
                   <TableCell className="p-1.5">
                     <Input
-                      aria-label={`Model opreme za vrstico ${index + 1}`}
-                      placeholder="npr. MacBook Air M2"
+                      aria-label={`${t("primopredaja.table.colModel")} ${index + 1}`}
+                      placeholder={t("primopredaja.table.modelPlaceholder")}
                       value={item.modelOpreme}
                       onChange={(e) =>
                         handleCellChange(index, "modelOpreme", e.target.value)
@@ -322,8 +377,8 @@ export function InlineOpremaTable({
 
                   <TableCell className="p-1.5">
                     <Input
-                      aria-label={`Serijska številka za vrstico ${index + 1}`}
-                      placeholder="SN-..."
+                      aria-label={`${t("primopredaja.table.colSerial")} ${index + 1}`}
+                      placeholder={t("primopredaja.table.serialPlaceholder")}
                       value={item.serStOpreme}
                       onChange={(e) =>
                         handleCellChange(index, "serStOpreme", e.target.value)
@@ -334,8 +389,8 @@ export function InlineOpremaTable({
 
                   <TableCell className="p-1.5">
                     <Input
-                      aria-label={`Inventarna številka za vrstico ${index + 1}`}
-                      placeholder="OPT-..."
+                      aria-label={`${t("primopredaja.table.colAssetTag")} ${index + 1}`}
+                      placeholder={t("primopredaja.table.assetPlaceholder")}
                       value={item.oprOpreme}
                       onChange={(e) =>
                         handleCellChange(index, "oprOpreme", e.target.value)
@@ -352,17 +407,23 @@ export function InlineOpremaTable({
                       }
                     >
                       <SelectTrigger
-                        aria-label={`Stanje opreme za vrstico ${index + 1}`}
+                        aria-label={`${t("primopredaja.table.colCondition")} ${index + 1}`}
                         className="h-8 text-xs w-full bg-background/70"
                       >
-                        <SelectValue placeholder="Stanje">
-                          {item.stanje || "Stanje"}
+                        <SelectValue placeholder={t("primopredaja.table.colCondition")}>
+                          {conditionLabels[item.stanje] ?? item.stanje}
                         </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="Novo">Novo</SelectItem>
-                        <SelectItem value="Rabljeno">Rabljeno</SelectItem>
-                        <SelectItem value="Okvarjeno">Okvarjeno</SelectItem>
+                        <SelectItem value="Novo">
+                          {t("primopredaja.table.conditions.Novo")}
+                        </SelectItem>
+                        <SelectItem value="Rabljeno">
+                          {t("primopredaja.table.conditions.Rabljeno")}
+                        </SelectItem>
+                        <SelectItem value="Okvarjeno">
+                          {t("primopredaja.table.conditions.Okvarjeno")}
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                   </TableCell>
@@ -374,8 +435,12 @@ export function InlineOpremaTable({
                       size="icon"
                       onClick={() => handleRemoveRow(index)}
                       className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                      title="Odstrani vrstico"
-                      aria-label={`Odstrani vrstico ${index + 1}`}
+                      title={t("primopredaja.table.removeRowAria", {
+                        index: index + 1,
+                      })}
+                      aria-label={t("primopredaja.table.removeRowAria", {
+                        index: index + 1,
+                      })}
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
@@ -396,29 +461,24 @@ export function InlineOpremaTable({
                 className="h-5 w-5 text-primary"
                 aria-hidden="true"
               />
-              Množični uvoz iz Excela ali preglednice
+              {t("primopredaja.table.pasteDialogTitle")}
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Kopirajte stolpce iz Excela ali Google Sheets in jih prilepite
-              spodaj. Pričakovani vrstni red stolpcev:{" "}
-              <span className="font-semibold text-foreground">
-                Vrsta, Model, Serijska št., Inv. št., Stanje
-              </span>
+              {t("primopredaja.table.pasteDialogDesc")}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-2 py-2">
             <Textarea
-              aria-label="Podatki iz preglednice"
-              placeholder={`Prenosnik\tMacBook Air M2\tSN-12345\tOPT-001\tNovo\nDock\tHP G6\tSN-67890\tOPT-002\tRabljeno`}
+              aria-label={t("primopredaja.table.pasteTextareaAria")}
+              placeholder={t("primopredaja.table.pasteTextareaPlaceholder")}
               rows={8}
               value={pasteText}
               onChange={(e) => setPasteText(e.target.value)}
               className="font-mono text-xs leading-relaxed resize-none"
             />
             <p className="text-[11px] text-muted-foreground">
-              Vsaka vrstica predstavlja en kos opreme. Polja naj bodo ločena s
-              tabulatorjem (privzeto pri kopiranju iz Excela).
+              {t("primopredaja.table.pasteHint")}
             </p>
           </div>
 
@@ -431,14 +491,14 @@ export function InlineOpremaTable({
                 setPasteModalOpen(false);
               }}
             >
-              Prekliči
+              {t("common.cancel")}
             </Button>
             <Button
               type="button"
               onClick={handleParsePaste}
               disabled={!pasteText.trim()}
             >
-              Uvozi podatke
+              {t("primopredaja.table.pasteSubmit")}
             </Button>
           </DialogFooter>
         </DialogContent>

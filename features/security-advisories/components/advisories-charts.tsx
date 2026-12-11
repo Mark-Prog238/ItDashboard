@@ -3,6 +3,7 @@
 import * as React from "react";
 import { ChartCard } from "@/components/charts/chart-card";
 import { ChartBar } from "@/components/charts/charts";
+import { useTranslations } from "@/lib/i18n/client";
 import type {
   SecurityAdvisoriesResult,
   SecurityAdvisory,
@@ -17,15 +18,17 @@ export function AdvisoriesCharts({
   advisories,
   summary,
 }: AdvisoriesChartsProps) {
+  const t = useTranslations();
+
   const severityData = React.useMemo(
     () => [
-      { severity: "Critical", count: summary.critical },
-      { severity: "High", count: summary.high },
-      { severity: "Medium", count: summary.medium },
-      { severity: "Low", count: summary.low },
-      { severity: "Unknown", count: summary.unknown },
+      { severity: t("advisories.severities.Critical"), count: summary.critical },
+      { severity: t("advisories.severities.High"), count: summary.high },
+      { severity: t("advisories.severities.Medium"), count: summary.medium },
+      { severity: t("advisories.severities.Low"), count: summary.low },
+      { severity: t("advisories.severities.Unknown"), count: summary.unknown },
     ],
-    [summary]
+    [summary, t]
   );
 
   const sourceData = React.useMemo(() => {
@@ -60,8 +63,8 @@ export function AdvisoriesCharts({
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <ChartCard
-        title="Advisories by Severity"
-        description="Distribution across Critical, High, Medium, Low, and Unknown classifications"
+        title={t("advisories.chartSeverityTitle")}
+        description={t("advisories.chartSeverityDesc")}
       >
         <ChartBar
           data={severityData}
@@ -69,7 +72,7 @@ export function AdvisoriesCharts({
           series={[
             {
               key: "count",
-              label: "Advisories",
+              label: t("dashboard.domains.advisories"),
               color: "var(--chart-1)",
             },
           ]}
@@ -78,8 +81,8 @@ export function AdvisoriesCharts({
       </ChartCard>
 
       <ChartCard
-        title="Threat Intelligence by Feed Source"
-        description="Total advisories vs. actively exploited vulnerabilities per upstream source"
+        title={t("advisories.chartSourceTitle")}
+        description={t("advisories.chartSourceDesc")}
       >
         <ChartBar
           data={sourceData}
@@ -87,12 +90,12 @@ export function AdvisoriesCharts({
           series={[
             {
               key: "advisories",
-              label: "Total Advisories",
+              label: t("advisories.kpiTotal"),
               color: "var(--chart-2)",
             },
             {
               key: "exploited",
-              label: "Actively Exploited (KEV)",
+              label: t("advisories.kpiKev"),
               color: "var(--chart-1)",
             },
           ]}

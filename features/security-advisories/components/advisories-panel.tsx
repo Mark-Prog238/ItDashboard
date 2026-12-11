@@ -31,6 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useTranslations } from "@/lib/i18n/client";
 import type {
   AdvisorySeverity,
   AdvisorySource,
@@ -55,22 +56,6 @@ const SOURCE_LABELS: Record<AdvisorySource, string> = {
   "nvd-cve": "NVD CVE",
 };
 
-const SEVERITY_FILTER_LABELS: Record<string, string> = {
-  all: "All Severities",
-  Critical: "Critical",
-  High: "High",
-  Medium: "Medium",
-  Low: "Low",
-  Unknown: "Unknown",
-};
-
-const SOURCE_FILTER_LABELS: Record<string, string> = {
-  all: "All Sources",
-  "ubuntu-usn": "Ubuntu USN",
-  "cisa-kev": "CISA KEV",
-  "nvd-cve": "NVD CVE",
-};
-
 function formatShortDate(iso: string): string {
   try {
     const d = new Date(iso);
@@ -86,12 +71,33 @@ export interface AdvisoriesPanelProps {
 }
 
 export function AdvisoriesPanel({ data }: AdvisoriesPanelProps) {
+  const t = useTranslations();
   const [searchQuery, setSearchQuery] = React.useState("");
   const [severityFilter, setSeverityFilter] = React.useState<string>("all");
   const [sourceFilter, setSourceFilter] = React.useState<string>("all");
   const [kevOnly, setKevOnly] = React.useState(false);
 
   const degradedSources = data.sources.filter((s) => !s.ok);
+  const allFeedsDownEmpty =
+    data.advisories.length === 0 &&
+    data.sources.length > 0 &&
+    degradedSources.length === data.sources.length;
+
+  const severityLabelMap: Record<string, string> = {
+    all: t("advisories.filterAllSeverities"),
+    Critical: t("advisories.severities.Critical"),
+    High: t("advisories.severities.High"),
+    Medium: t("advisories.severities.Medium"),
+    Low: t("advisories.severities.Low"),
+    Unknown: t("advisories.severities.Unknown"),
+  };
+
+  const sourceLabelMap: Record<string, string> = {
+    all: t("advisories.filterAllSources"),
+    "ubuntu-usn": "Ubuntu USN",
+    "cisa-kev": "CISA KEV",
+    "nvd-cve": "NVD CVE",
+  };
 
   const filteredAdvisories = React.useMemo(() => {
     const needle = searchQuery.trim().toLowerCase();
@@ -144,18 +150,21 @@ export function AdvisoriesPanel({ data }: AdvisoriesPanelProps) {
           <KpiGrid>
             <StaggerItem>
               <KpiCard
-                title="Total Advisories"
+                title={t("advisories.kpiTotal")}
                 value={data.summary.total}
-                description={`Updated ${formatShortDate(data.fetchedAt)}`}
+                description={`${t("status.updatedPrefix")} ${formatShortDate(data.fetchedAt)}`}
                 icon={<ShieldCheckIcon />}
                 tone="default"
               />
             </StaggerItem>
             <StaggerItem>
               <KpiCard
-                title="Critical & High"
+                title={t("advisories.kpiCriticalHigh")}
                 value={data.summary.critical + data.summary.high}
-                description={`${data.summary.critical} critical, ${data.summary.high} high severity`}
+                description={t("advisories.kpiCriticalHighDesc", {
+                  critical: data.summary.critical,
+                  high: data.summary.high,
+                })}
                 icon={<ShieldAlertIcon />}
                 tone={
                   data.summary.critical > 0
@@ -168,20 +177,22 @@ export function AdvisoriesPanel({ data }: AdvisoriesPanelProps) {
             </StaggerItem>
             <StaggerItem>
               <KpiCard
-                title="Actively Exploited (KEV)"
+                title={t("advisories.kpiKev")}
                 value={data.summary.kevCount}
-                description="Listed in CISA Known Exploited catalog"
+                description={t("advisories.kpiKevDesc")}
                 icon={<FlameIcon />}
                 tone={data.summary.kevCount > 0 ? "danger" : "success"}
               />
             </StaggerItem>
             <StaggerItem>
               <KpiCard
-                title="Ubuntu USN Notices"
-                value={data.summary.ubuntuCount}
-                description={`${data.summary.nvdCount} NVD CVEs tracked`}
+                title={t("advisories.kpiHealthySources")}
+                value={`${data.sources.length - degradedSources.length} / ${data.sources.length}`}
+                description={t("advisories.kpiHealthySourcesDesc", {
+                  total: data.sources.length,
+                })}
                 icon={<TerminalSquareIcon />}
-                tone="brand"
+                tone={degradedSources.length > 0 ? "warning" : "brand"}
               />
             </StaggerItem>
           </KpiGrid>
@@ -191,12 +202,12 @@ export function AdvisoriesPanel({ data }: AdvisoriesPanelProps) {
           <Alert variant="destructive">
             <AlertTriangleIcon />
             <AlertTitle>
-              Upstream Threat Feed Degraded ({degradedSources.length} of{" "}
+              {t("advisories.degradedTitle")} ({degradedSources.length} /{" "}
               {data.sources.length})
             </AlertTitle>
             <AlertDescription>
               {degradedSources
-                .map((s) => `${s.label}: ${s.error ?? "Feed unavailable"}`)
+                .map((s) => `${s.label}: ${s.error ?? t("common.unknown")}`)
                 .join(" | ")}
             </AlertDescription>
           </Alert>
@@ -204,7 +215,7 @@ export function AdvisoriesPanel({ data }: AdvisoriesPanelProps) {
 
         <div className="flex flex-wrap items-center gap-2 rounded-xl bg-card p-3 ring-1 ring-foreground/10">
           <span className="text-xs font-medium text-muted-foreground">
-            Upstream Feed Health:
+            {t("advisories.upstreamFeedHealth")}
           </span>
           {data.sources.map((src) => (
             <span
@@ -242,8 +253,8 @@ export function AdvisoriesPanel({ data }: AdvisoriesPanelProps) {
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search CVE / USN ID, title, summary, or package (e.g. USN-7410-1, CVE-2026-9901, kernel)..."
-                  aria-label="Search security advisories"
+                  placeholder={t("advisories.searchPlaceholder")}
+                  aria-label={t("advisories.searchAria")}
                   className="pl-8"
                 />
               </div>
@@ -254,21 +265,33 @@ export function AdvisoriesPanel({ data }: AdvisoriesPanelProps) {
                   onValueChange={(val) => setSeverityFilter(val ?? "all")}
                 >
                   <SelectTrigger
-                    aria-label="Filter by severity"
+                    aria-label={t("advisories.filterAllSeverities")}
                     className="w-40"
                   >
                     <SelectValue>
-                      {SEVERITY_FILTER_LABELS[severityFilter] ??
-                        "All Severities"}
+                      {severityLabelMap[severityFilter] ??
+                        t("advisories.filterAllSeverities")}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All Severities</SelectItem>
-                    <SelectItem value="Critical">Critical</SelectItem>
-                    <SelectItem value="High">High</SelectItem>
-                    <SelectItem value="Medium">Medium</SelectItem>
-                    <SelectItem value="Low">Low</SelectItem>
-                    <SelectItem value="Unknown">Unknown</SelectItem>
+                    <SelectItem value="all">
+                      {t("advisories.filterAllSeverities")}
+                    </SelectItem>
+                    <SelectItem value="Critical">
+                      {t("advisories.severities.Critical")}
+                    </SelectItem>
+                    <SelectItem value="High">
+                      {t("advisories.severities.High")}
+                    </SelectItem>
+                    <SelectItem value="Medium">
+                      {t("advisories.severities.Medium")}
+                    </SelectItem>
+                    <SelectItem value="Low">
+                      {t("advisories.severities.Low")}
+                    </SelectItem>
+                    <SelectItem value="Unknown">
+                      {t("advisories.severities.Unknown")}
+                    </SelectItem>
                   </SelectContent>
                 </Select>
 
@@ -276,13 +299,19 @@ export function AdvisoriesPanel({ data }: AdvisoriesPanelProps) {
                   value={sourceFilter}
                   onValueChange={(val) => setSourceFilter(val ?? "all")}
                 >
-                  <SelectTrigger aria-label="Filter by source" className="w-40">
+                  <SelectTrigger
+                    aria-label={t("advisories.filterAllSources")}
+                    className="w-40"
+                  >
                     <SelectValue>
-                      {SOURCE_FILTER_LABELS[sourceFilter] ?? "All Sources"}
+                      {sourceLabelMap[sourceFilter] ??
+                        t("advisories.filterAllSources")}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All Sources</SelectItem>
+                    <SelectItem value="all">
+                      {t("advisories.filterAllSources")}
+                    </SelectItem>
                     <SelectItem value="ubuntu-usn">Ubuntu USN</SelectItem>
                     <SelectItem value="cisa-kev">CISA KEV</SelectItem>
                     <SelectItem value="nvd-cve">NVD CVE</SelectItem>
@@ -297,7 +326,7 @@ export function AdvisoriesPanel({ data }: AdvisoriesPanelProps) {
                   aria-pressed={kevOnly}
                 >
                   <FlameIcon className="size-3.5" />
-                  Exploited Only
+                  {t("advisories.kevOnlyBtn")}
                 </Button>
 
                 {(searchQuery ||
@@ -315,35 +344,32 @@ export function AdvisoriesPanel({ data }: AdvisoriesPanelProps) {
                       setKevOnly(false);
                     }}
                   >
-                    Reset
+                    {t("common.reset")}
                   </Button>
                 )}
               </div>
             </div>
 
             <div className="flex items-center justify-between border-b pb-2 text-xs text-muted-foreground">
-              <span>
-                Showing{" "}
-                <strong className="font-semibold text-foreground tabular-nums">
-                  {filteredAdvisories.length}
-                </strong>{" "}
-                of{" "}
-                <strong className="font-semibold text-foreground tabular-nums">
-                  {data.advisories.length}
-                </strong>{" "}
-                advisories
+              <span className="tabular-nums">
+                {t("advisories.showingCount", {
+                  shown: filteredAdvisories.length,
+                  total: data.advisories.length,
+                })}
               </span>
             </div>
 
             {filteredAdvisories.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed py-12 text-center">
                 <p className="text-sm font-medium">
-                  No security advisories match the current filters.
+                  {allFeedsDownEmpty
+                    ? t("advisories.emptyDegradedTitle")
+                    : t("advisories.emptyFilteredTitle")}
                 </p>
                 <p className="max-w-md text-xs text-muted-foreground">
-                  {degradedSources.length === data.sources.length
-                    ? "All upstream threat feeds are temporarily unreachable. Cached or live advisories will appear automatically when connectivity recovers."
-                    : "Try clearing the search query or broadening the severity and source filters."}
+                  {allFeedsDownEmpty
+                    ? t("advisories.emptyDegradedDesc")
+                    : t("advisories.emptyFilteredDesc")}
                 </p>
               </div>
             ) : (
@@ -369,12 +395,12 @@ export function AdvisoriesPanel({ data }: AdvisoriesPanelProps) {
                               SEVERITY_BADGE_CLASSES[adv.severity]
                             )}
                           >
-                            {adv.severity}
+                            {t(`advisories.severities.${adv.severity}`)}
                           </span>
                           {adv.isActivelyExploited ? (
                             <span className="inline-flex items-center gap-1 rounded-md bg-destructive/15 px-2 py-0.5 text-xs font-semibold text-destructive ring-1 ring-destructive/30">
                               <FlameIcon className="size-3" />
-                              Actively Exploited (KEV)
+                              {t("advisories.kevBadge")}
                             </span>
                           ) : null}
                           {adv.cvssScore !== null ? (
@@ -386,7 +412,8 @@ export function AdvisoriesPanel({ data }: AdvisoriesPanelProps) {
                             {SOURCE_LABELS[adv.source]}
                           </span>
                           <span className="text-xs text-muted-foreground tabular-nums">
-                            Published {formatShortDate(adv.publishedAt)}
+                            {t("advisories.publishedLabel")}{" "}
+                            {formatShortDate(adv.publishedAt)}
                           </span>
                         </div>
 
@@ -401,7 +428,7 @@ export function AdvisoriesPanel({ data }: AdvisoriesPanelProps) {
                         {adv.affectedProducts.length > 0 ? (
                           <div className="flex flex-wrap items-center gap-1.5 pt-1">
                             <span className="text-xs text-muted-foreground">
-                              Affected:
+                              {t("advisories.affectedLabel")}
                             </span>
                             {adv.affectedProducts.slice(0, 6).map((prod) => (
                               <span
@@ -413,7 +440,9 @@ export function AdvisoriesPanel({ data }: AdvisoriesPanelProps) {
                             ))}
                             {adv.affectedProducts.length > 6 ? (
                               <span className="text-xs text-muted-foreground tabular-nums">
-                                +{adv.affectedProducts.length - 6} more
+                                {t("advisories.moreCount", {
+                                  count: adv.affectedProducts.length - 6,
+                                })}
                               </span>
                             ) : null}
                           </div>
@@ -432,7 +461,7 @@ export function AdvisoriesPanel({ data }: AdvisoriesPanelProps) {
                               "gap-1.5"
                             )}
                           >
-                            Advisory
+                            {t("advisories.openAdvisory")}
                             <ExternalLinkIcon className="size-3.5" />
                           </a>
                         </div>

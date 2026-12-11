@@ -8,6 +8,8 @@ import {
 } from "@/configs/auth/page-group-permisions";
 import { createChildLogger } from "@/lib/logger";
 import { logAudit } from "@/lib/audit";
+import { getServerLocale } from "@/lib/i18n/server";
+import { createTranslator } from "@/lib/i18n/translate";
 
 const log = createChildLogger("auth:rbac");
 
@@ -38,12 +40,6 @@ export function hasGroupsPermission(
 ): boolean {
   if (!userGroups?.length) return false;
   const allowedGroups = PAGE_GROUP_PERMISSIONS[permission];
-  console.log(
-    "Checking permission:",
-    permission,
-    "for user groups:",
-    userGroups,
-  );
   return allowedGroups.some((group) => userGroups.includes(group));
 }
 
@@ -74,7 +70,12 @@ export async function requireAuthorized(
   | { ok: true; session: CachedSession; groups: string[] }
   | { ok: false; error: string }
 > {
-  const session = await getCachedSession();
+  const [session, locale] = await Promise.all([
+    getCachedSession(),
+    getServerLocale(),
+  ]);
+  const t = createTranslator(locale);
+
   if (!session?.user?.id) {
     log.warn(
       { permission, actionName, resourceType },
@@ -88,7 +89,7 @@ export async function requireAuthorized(
       status: "denied",
       details: { permission, reason: "unauthenticated" },
     });
-    return { ok: false, error: "Niste prijavljeni." };
+    return { ok: false, error: t("errors.unauthenticated") };
   }
 
   const groups = (await getCachedUserGroups(session.user.id)) ?? [];
@@ -100,6 +101,7 @@ export async function requireAuthorized(
         permission,
         actionName,
         resourceType,
+        userGroupsCount: groups.length,
       },
       "Denied unauthorized action attempt",
     );
@@ -109,9 +111,13 @@ export async function requireAuthorized(
       action: actionName,
       resourceType,
       status: "denied",
-      details: { permission, reason: "missing_ad_group" },
+      details: {
+        permission,
+        reason: "missing_ad_group",
+        userGroupsCount: groups.length,
+      },
     });
-    return { ok: false, error: "Nimate dovoljenja za to dejanje." };
+    return { ok: false, error: t("errors.forbidden") };
   }
 
   return { ok: true, session, groups };

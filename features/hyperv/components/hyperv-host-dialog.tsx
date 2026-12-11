@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
+import { useLocale } from "@/lib/i18n/client";
 import {
   createHypervHostAction,
   deleteHypervHostAction,
@@ -33,17 +34,11 @@ import {
   type HypervHostStatus,
 } from "../types";
 
-const HOST_STATUS_LABELS: Record<HypervHostStatus, string> = {
-  online: "Online",
-  offline: "Offline",
-  maintenance: "Maintenance",
-  decommissioned: "Decommissioned",
-};
-
 export interface HypervHostDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   host: HypervHost | null;
+  sessionKey?: number;
   canEdit: boolean;
 }
 
@@ -51,8 +46,11 @@ export function HypervHostDialog({
   open,
   onOpenChange,
   host,
+  sessionKey = 0,
   canEdit,
 }: HypervHostDialogProps) {
+  const { locale, t } = useLocale();
+  const examplePrefix = locale === "sl" ? "npr." : "e.g.";
   const isEditing = host !== null;
 
   const [hostname, setHostname] = React.useState(host?.hostname ?? "");
@@ -83,104 +81,191 @@ export function HypervHostDialog({
   );
   const [notes, setNotes] = React.useState(host?.notes ?? "");
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
   const [isPending, startTransition] = React.useTransition();
+
+  const openKey = open
+    ? `open:${sessionKey}:${host?.id ?? "new"}:${host?.updated_at ?? ""}`
+    : "closed";
+  const [prevOpenKey, setPrevOpenKey] = React.useState(openKey);
+
+  if (prevOpenKey !== openKey) {
+    setPrevOpenKey(openKey);
+    if (open) {
+      setHostname(host?.hostname ?? "");
+      setIpAddress(host?.ip_address ?? "");
+      setClusterName(host?.cluster_name ?? "");
+      setLocation(host?.location ?? "");
+      setOsVersion(host?.os_version ?? "");
+      setRole(host?.role ?? "");
+      setCpuCores(
+        host?.cpu_cores !== null && host?.cpu_cores !== undefined
+          ? String(host.cpu_cores)
+          : ""
+      );
+      setRamGb(
+        host?.ram_gb !== null && host?.ram_gb !== undefined
+          ? String(host.ram_gb)
+          : ""
+      );
+      setStorageTb(
+        host?.storage_tb !== null && host?.storage_tb !== undefined
+          ? String(host.storage_tb)
+          : ""
+      );
+      setStatus(host?.status ?? "online");
+      setNotes(host?.notes ?? "");
+      setErrorMsg(null);
+      setConfirmDelete(false);
+    }
+  }
+
+  const hostStatusLabels: Record<HypervHostStatus, string> = {
+    online: t("hyperv.hostStatuses.online"),
+    offline: t("hyperv.hostStatuses.offline"),
+    maintenance: t("hyperv.hostStatuses.maintenance"),
+    decommissioned: t("hyperv.hostStatuses.decommissioned"),
+  };
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isPending) return;
     setErrorMsg(null);
 
     const parsedCores = cpuCores.trim() ? Number(cpuCores.trim()) : null;
     const parsedRam = ramGb.trim() ? Number(ramGb.trim()) : null;
     const parsedStorage = storageTb.trim() ? Number(storageTb.trim()) : null;
 
-    if (parsedCores !== null && (!Number.isInteger(parsedCores) || parsedCores < 1)) {
-      setErrorMsg("CPU cores must be a positive whole number.");
+    if (
+      parsedCores !== null &&
+      (!Number.isInteger(parsedCores) || parsedCores < 1)
+    ) {
+      setErrorMsg(t("hyperv.hostDialog.validationCores"));
       return;
     }
-    if (parsedRam !== null && (!Number.isInteger(parsedRam) || parsedRam < 1)) {
-      setErrorMsg("RAM (GB) must be a positive whole number.");
+    if (
+      parsedRam !== null &&
+      (!Number.isInteger(parsedRam) || parsedRam < 1)
+    ) {
+      setErrorMsg(t("hyperv.hostDialog.validationRam"));
       return;
     }
-    if (parsedStorage !== null && (!Number.isFinite(parsedStorage) || parsedStorage < 0)) {
-      setErrorMsg("Storage (TB) must be a valid non-negative number.");
+    if (
+      parsedStorage !== null &&
+      (!Number.isFinite(parsedStorage) || parsedStorage < 0)
+    ) {
+      setErrorMsg(t("hyperv.hostDialog.validationStorage"));
       return;
     }
 
     startTransition(async () => {
-      const payload = {
-        hostname: hostname.trim(),
-        ip_address: ipAddress.trim() || null,
-        cluster_name: clusterName.trim() || null,
-        location: location.trim() || null,
-        os_version: osVersion.trim() || null,
-        role: role.trim() || null,
-        cpu_cores: parsedCores,
-        ram_gb: parsedRam,
-        storage_tb: parsedStorage,
-        status,
-        notes: notes.trim() || null,
-      };
+      try {
+        const payload = {
+          hostname: hostname.trim(),
+          ip_address: ipAddress.trim() || null,
+          cluster_name: clusterName.trim() || null,
+          location: location.trim() || null,
+          os_version: osVersion.trim() || null,
+          role: role.trim() || null,
+          cpu_cores: parsedCores,
+          ram_gb: parsedRam,
+          storage_tb: parsedStorage,
+          status,
+          notes: notes.trim() || null,
+        };
 
-      const res =
-        isEditing && host
-          ? await updateHypervHostAction({ ...payload, id: host.id })
-          : await createHypervHostAction(payload);
+        const res =
+          isEditing && host
+            ? await updateHypervHostAction({ ...payload, id: host.id })
+            : await createHypervHostAction(payload);
 
-      if (!res.ok) {
-        setErrorMsg(res.error);
+        if (!res.ok) {
+          setErrorMsg(res.error);
+          toast.add({
+            type: "error",
+            title: t("hyperv.hostDialog.saveFailed"),
+            description: res.error,
+          });
+          return;
+        }
+
+        toast.add({
+          type: "success",
+          title: isEditing
+            ? t("hyperv.hostDialog.updateSuccess")
+            : t("hyperv.hostDialog.createSuccess"),
+          description: t("hyperv.hostDialog.savedDesc", {
+            name: res.data.hostname,
+          }),
+        });
+        onOpenChange(false);
+      } catch {
+        setErrorMsg(t("hyperv.server.dbError"));
         toast.add({
           type: "error",
-          title: isEditing ? "Host Update Failed" : "Host Creation Failed",
-          description: res.error,
+          title: t("hyperv.hostDialog.saveFailed"),
+          description: t("hyperv.server.dbError"),
         });
-        return;
       }
-
-      toast.add({
-        type: "success",
-        title: isEditing ? "Hyper-V Host Updated" : "Hyper-V Host Added",
-        description: `${res.data.hostname} saved to inventory.`,
-      });
-      onOpenChange(false);
     });
   };
 
   const handleDelete = () => {
-    if (!host || !canEdit) return;
+    if (!host || !canEdit || isPending) return;
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
     setErrorMsg(null);
     startTransition(async () => {
-      const res = await deleteHypervHostAction(host.id);
-      if (!res.ok) {
-        setErrorMsg(res.error);
+      try {
+        const res = await deleteHypervHostAction(host.id);
+        if (!res.ok) {
+          setErrorMsg(res.error);
+          setConfirmDelete(false);
+          toast.add({
+            type: "error",
+            title: t("hyperv.hostDialog.deleteFailed"),
+            description: res.error,
+          });
+          return;
+        }
         toast.add({
-          type: "error",
-          title: "Cannot Delete Host",
-          description: res.error,
+          type: "success",
+          title: t("hyperv.hostDialog.deleteSuccess"),
+          description: t("hyperv.hostDialog.deletedDesc", {
+            name: host.hostname,
+          }),
         });
-        return;
+        onOpenChange(false);
+      } catch {
+        setErrorMsg(t("hyperv.server.dbError"));
+        setConfirmDelete(false);
       }
-      toast.add({
-        type: "success",
-        title: "Hyper-V Host Deleted",
-        description: `${host.hostname} removed from inventory.`,
-      });
-      onOpenChange(false);
     });
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !isPending) {
+          setConfirmDelete(false);
+          onOpenChange(false);
+        }
+      }}
+    >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
             {isEditing
-              ? `Edit Hyper-V Host: ${host.hostname}`
-              : "Add Hyper-V Host"}
+              ? `${t("hyperv.hostDialog.editTitle")}: ${host.hostname}`
+              : t("hyperv.hostDialog.createTitle")}
           </DialogTitle>
           <DialogDescription>
             {isEditing
-              ? "Update physical host specifications, IP address, cluster assignment, or operational status."
-              : "Register a physical Hyper-V hypervisor host in the infrastructure inventory."}
+              ? t("hyperv.hostDialog.editDesc", { name: host.hostname })
+              : t("hyperv.hostDialog.createDesc")}
           </DialogDescription>
         </DialogHeader>
 
@@ -193,125 +278,157 @@ export function HypervHostDialog({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="hv-host-hostname">Hostname *</Label>
+              <Label htmlFor="hv-host-hostname">
+                {t("hyperv.hostDialog.hostname")}
+              </Label>
               <Input
                 id="hv-host-hostname"
                 required
+                disabled={isPending}
                 value={hostname}
                 onChange={(e) => setHostname(e.target.value)}
-                placeholder="e.g. SI-BP-HV01"
+                placeholder={`${examplePrefix} SI-BP-HV01`}
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="hv-host-ip">IPv4 / IPv6 Address</Label>
+              <Label htmlFor="hv-host-ip">
+                {t("hyperv.hostDialog.ipAddress")}
+              </Label>
               <Input
                 id="hv-host-ip"
+                disabled={isPending}
                 value={ipAddress}
                 onChange={(e) => setIpAddress(e.target.value)}
-                placeholder="e.g. 10.31.1.50"
+                placeholder={`${examplePrefix} 10.31.1.50`}
                 className="tabular-nums"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="hv-host-cluster">Cluster Name</Label>
+              <Label htmlFor="hv-host-cluster">
+                {t("hyperv.hostDialog.clusterName")}
+              </Label>
               <Input
                 id="hv-host-cluster"
+                disabled={isPending}
                 value={clusterName}
                 onChange={(e) => setClusterName(e.target.value)}
-                placeholder="e.g. CL-BP-PROD"
+                placeholder={`${examplePrefix} CL-BP-PROD`}
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="hv-host-location">Location / Datacenter</Label>
+              <Label htmlFor="hv-host-location">
+                {t("hyperv.hostDialog.location")}
+              </Label>
               <Input
                 id="hv-host-location"
+                disabled={isPending}
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                placeholder="e.g. Ljubljana DC1"
+                placeholder={`${examplePrefix} Ljubljana DC1`}
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="hv-host-os">OS Version</Label>
+              <Label htmlFor="hv-host-os">
+                {t("hyperv.hostDialog.osVersion")}
+              </Label>
               <Input
                 id="hv-host-os"
+                disabled={isPending}
                 value={osVersion}
                 onChange={(e) => setOsVersion(e.target.value)}
-                placeholder="e.g. Windows Server 2022 Datacenter"
+                placeholder="Windows Server 2022 Datacenter"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="hv-host-role">Host Role</Label>
+              <Label htmlFor="hv-host-role">
+                {t("hyperv.vmDialog.role")}
+              </Label>
               <Input
                 id="hv-host-role"
+                disabled={isPending}
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
-                placeholder="e.g. Production Hypervisor"
+                placeholder={
+                  locale === "sl"
+                    ? "Produkcijski hipervizor"
+                    : "Production Hypervisor"
+                }
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="hv-host-cores">Physical CPU Cores</Label>
+              <Label htmlFor="hv-host-cores">
+                {t("hyperv.hostDialog.cpuCores")}
+              </Label>
               <Input
                 id="hv-host-cores"
                 type="number"
+                disabled={isPending}
                 min={1}
                 max={4096}
                 value={cpuCores}
                 onChange={(e) => setCpuCores(e.target.value)}
-                placeholder="e.g. 32"
+                placeholder="32"
                 className="tabular-nums"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="hv-host-ram">Physical RAM (GB)</Label>
+              <Label htmlFor="hv-host-ram">
+                {t("hyperv.hostDialog.ramGb")}
+              </Label>
               <Input
                 id="hv-host-ram"
                 type="number"
+                disabled={isPending}
                 min={1}
                 max={65536}
                 value={ramGb}
                 onChange={(e) => setRamGb(e.target.value)}
-                placeholder="e.g. 256"
+                placeholder="256"
                 className="tabular-nums"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="hv-host-storage">Storage Capacity (TB)</Label>
+              <Label htmlFor="hv-host-storage">
+                {t("hyperv.hostDialog.storageTb")}
+              </Label>
               <Input
                 id="hv-host-storage"
                 type="number"
-                step="0.1"
+                disabled={isPending}
+                step="0.01"
                 min={0}
                 max={10000}
                 value={storageTb}
                 onChange={(e) => setStorageTb(e.target.value)}
-                placeholder="e.g. 12.5"
+                placeholder="12.50"
                 className="tabular-nums"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label>Operational Status</Label>
+              <Label>{t("hyperv.hostDialog.status")}</Label>
               <Select
                 value={status}
                 onValueChange={(val) =>
                   setStatus((val as HypervHostStatus) ?? "online")
                 }
+                disabled={isPending}
               >
                 <SelectTrigger className="w-full">
-                  <SelectValue>{HOST_STATUS_LABELS[status]}</SelectValue>
+                  <SelectValue>{hostStatusLabels[status]}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {HYPERV_HOST_STATUSES.map((st) => (
                     <SelectItem key={st} value={st}>
-                      {HOST_STATUS_LABELS[st]}
+                      {hostStatusLabels[st]}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -320,17 +437,19 @@ export function HypervHostDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="hv-host-notes">Notes</Label>
+            <Label htmlFor="hv-host-notes">
+              {t("hyperv.hostDialog.notes")}
+            </Label>
             <Textarea
               id="hv-host-notes"
+              disabled={isPending}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Hardware model, iDRAC/iLO notes, maintenance schedule..."
               rows={2}
             />
           </div>
 
-          <DialogFooter className="flex items-center justify-between gap-2">
+          <DialogFooter className="flex flex-wrap items-center justify-between gap-2">
             {isEditing && canEdit ? (
               <Button
                 type="button"
@@ -339,9 +458,12 @@ export function HypervHostDialog({
                 disabled={isPending}
                 onClick={handleDelete}
                 className="mr-auto"
+                title={
+                  confirmDelete ? t("hyperv.confirmDeleteWarning") : undefined
+                }
               >
                 <Trash2Icon className="size-4" />
-                Delete Host
+                {confirmDelete ? t("common.confirmDelete") : t("common.delete")}
               </Button>
             ) : null}
 
@@ -350,16 +472,19 @@ export function HypervHostDialog({
                 type="button"
                 variant="outline"
                 disabled={isPending}
-                onClick={() => onOpenChange(false)}
+                onClick={() => {
+                  setConfirmDelete(false);
+                  onOpenChange(false);
+                }}
               >
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={isPending}>
                 {isPending
-                  ? "Saving..."
+                  ? t("common.saving")
                   : isEditing
-                  ? "Save Changes"
-                  : "Create Host"}
+                    ? t("common.save")
+                    : t("common.create")}
               </Button>
             </div>
           </DialogFooter>

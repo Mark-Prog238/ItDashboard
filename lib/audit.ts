@@ -98,43 +98,102 @@ export async function ensureAuditLogsTable(): Promise<void> {
   return tableInitPromise;
 }
 
-async function extractClientIp(): Promise<string | null> {
+interface RequestAuditContext {
+  ipAddress: string | null;
+  userAgent: string | null;
+  origin: string | null;
+}
+
+async function extractRequestContext(): Promise<RequestAuditContext> {
   try {
     const h = await headers();
     const forwarded = h.get("x-forwarded-for");
+    let ipAddress: string | null = null;
     if (forwarded) {
       const first = forwarded.split(",")[0]?.trim();
-      if (first) return first.slice(0, 64);
+      if (first) ipAddress = first.slice(0, 64);
     }
-    const realIp = h.get("x-real-ip")?.trim();
-    if (realIp) return realIp.slice(0, 64);
+    if (!ipAddress) {
+      const realIp = h.get("x-real-ip")?.trim();
+      if (realIp) ipAddress = realIp.slice(0, 64);
+    }
+    if (!ipAddress) {
+      const cfIp = h.get("cf-connecting-ip")?.trim();
+      if (cfIp) ipAddress = cfIp.slice(0, 64);
+    }
 
-    const cfIp = h.get("cf-connecting-ip")?.trim();
-    if (cfIp) return cfIp.slice(0, 64);
+    const userAgent = h.get("user-agent")?.trim().slice(0, 256) ?? null;
+    const origin =
+      h.get("origin")?.trim().slice(0, 160) ??
+      h.get("referer")?.trim().slice(0, 200) ??
+      null;
 
-    return null;
+    return { ipAddress, userAgent, origin };
   } catch {
-    return null;
+    return { ipAddress: null, userAgent: null, origin: null };
   }
 }
 
-function serializeDetails(
-  details: Record<string, unknown> | null | undefined
-): string | null {
-  if (details == null) return null;
+const SENSITIVE_KEY_REGEX =
+  /(^|_)(pass(word|phrase)?|secret|token|cookie|authorization|api_?key|pin|credential)(s|_|$)/i;
+
+function sanitizeForAudit(
+  value: unknown,
+  seen: WeakSet<object>,
+  depth = 0
+): unknown {
+  if (value === null || value === undefined) return value;
+  if (typeof value === "bigint") return value.toString();
+  if (value instanceof Error) {
+    return { name: value.name, message: value.message.slice(0, 500) };
+  }
+  if (typeof value !== "object") return value;
+  if (depth > 6) return "[max-depth]";
+  if (seen.has(value)) return "[circular]";
+  seen.add(value);
+
+  if (Array.isArray(value)) {
+    return value.slice(0, 50).map((item) => sanitizeForAudit(item, seen, depth + 1));
+  }
+
+  const out: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (SENSITIVE_KEY_REGEX.test(key)) {
+      out[key] = "[REDACTED]";
+    } else {
+      out[key] = sanitizeForAudit(entry, seen, depth + 1);
+    }
+  }
+  return out;
+}
+
+function buildEnrichedDetails(
+  details: Record<string, unknown> | null | undefined,
+  reqCtx: RequestAuditContext
+): { sanitized: Record<string, unknown> | null; json: string | null } {
+  const base: Record<string, unknown> = details ? { ...details } : {};
+  if (reqCtx.userAgent && !("userAgent" in base)) {
+    base.userAgent = reqCtx.userAgent;
+  }
+  if (reqCtx.origin && !("origin" in base)) {
+    base.origin = reqCtx.origin;
+  }
+
+  if (Object.keys(base).length === 0) {
+    return { sanitized: null, json: null };
+  }
 
   try {
-    return JSON.stringify(details, (_key, value: unknown) => {
-      if (value instanceof Error) {
-        return { name: value.name, message: value.message };
-      }
-      if (typeof value === "bigint") {
-        return value.toString();
-      }
-      return value;
-    });
+    const sanitized = sanitizeForAudit(base, new WeakSet()) as Record<
+      string,
+      unknown
+    >;
+    return { sanitized, json: JSON.stringify(sanitized) };
   } catch {
-    return JSON.stringify({ serializationError: true });
+    return {
+      sanitized: { serializationError: true },
+      json: JSON.stringify({ serializationError: true }),
+    };
   }
 }
 
@@ -142,9 +201,42 @@ export async function logAudit(event: AuditEventInput): Promise<void> {
   try {
     await ensureAuditLogsTable();
 
+    const reqCtx = await extractRequestContext();
     const ipAddress =
-      event.ipAddress !== undefined ? event.ipAddress : await extractClientIp();
-    const detailsJson = serializeDetails(event.details);
+      event.ipAddress !== undefined ? event.ipAddress : reqCtx.ipAddress;
+    const { sanitized, json: detailsJson } = buildEnrichedDetails(
+      event.details,
+      reqCtx
+    );
+
+    if (event.status === "error") {
+      log.error(
+        {
+          action: event.action,
+          resourceType: event.resourceType,
+          resourceId: event.resourceId ?? null,
+          userId: event.userId ?? null,
+          userEmail: event.userEmail ?? null,
+          ipAddress: ipAddress ?? null,
+          details: sanitized,
+        },
+        "Audit event recorded with error status"
+      );
+    } else if (event.status === "failure" || event.status === "denied") {
+      log.warn(
+        {
+          action: event.action,
+          resourceType: event.resourceType,
+          resourceId: event.resourceId ?? null,
+          status: event.status,
+          userId: event.userId ?? null,
+          userEmail: event.userEmail ?? null,
+          ipAddress: ipAddress ?? null,
+          details: sanitized,
+        },
+        "Audit event recorded non-success status"
+      );
+    }
 
     await dashboardDB.query(
       `
@@ -205,6 +297,10 @@ interface RawAuditLogDbRow {
   ip_address: string | null;
 }
 
+function escapeIlikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
 export async function getAuditLogs(
   filters: AuditLogFilter = {}
 ): Promise<AuditLogPageResult> {
@@ -224,20 +320,22 @@ export async function getAuditLogs(
 
   const search = filters.search?.trim();
   if (search) {
-    params.push(`%${search}%`);
+    params.push(`%${escapeIlikePattern(search)}%`);
     const idx = params.length;
     conditions.push(
-      `(user_email ILIKE $${idx} OR user_id ILIKE $${idx} OR action ILIKE $${idx} OR resource_type ILIKE $${idx} OR resource_id ILIKE $${idx} OR ip_address ILIKE $${idx} OR COALESCE(details::text, '') ILIKE $${idx})`
+      `(user_email ILIKE $${idx} ESCAPE '\\' OR user_id ILIKE $${idx} ESCAPE '\\' OR action ILIKE $${idx} ESCAPE '\\' OR resource_type ILIKE $${idx} ESCAPE '\\' OR resource_id ILIKE $${idx} ESCAPE '\\' OR ip_address ILIKE $${idx} ESCAPE '\\' OR COALESCE(details::text, '') ILIKE $${idx} ESCAPE '\\')`
     );
   }
 
   const user = filters.user?.trim();
   if (user) {
-    params.push(`%${user}%`);
+    params.push(`%${escapeIlikePattern(user)}%`);
     const likeIdx = params.length;
     params.push(user);
     const exactIdx = params.length;
-    conditions.push(`(user_email ILIKE $${likeIdx} OR user_id = $${exactIdx})`);
+    conditions.push(
+      `(user_email ILIKE $${likeIdx} ESCAPE '\\' OR user_id = $${exactIdx})`
+    );
   }
 
   const action = filters.action?.trim();
@@ -254,18 +352,24 @@ export async function getAuditLogs(
 
   const dateFrom = filters.dateFrom?.trim();
   if (dateFrom) {
-    params.push(dateFrom);
-    conditions.push(`created_at >= $${params.length}::timestamptz`);
+    if (DATE_ONLY_REGEX.test(dateFrom)) {
+      params.push(`${dateFrom}T00:00:00.000Z`);
+      conditions.push(`created_at >= $${params.length}::timestamptz`);
+    } else {
+      params.push(dateFrom);
+      conditions.push(`created_at >= $${params.length}::timestamptz`);
+    }
   }
 
   const dateTo = filters.dateTo?.trim();
   if (dateTo) {
-    params.push(dateTo);
     if (DATE_ONLY_REGEX.test(dateTo)) {
+      params.push(`${dateTo}T00:00:00.000Z`);
       conditions.push(
-        `created_at < ($${params.length}::date + INTERVAL '1 day')`
+        `created_at < ($${params.length}::timestamptz + INTERVAL '1 day')`
       );
     } else {
+      params.push(dateTo);
       conditions.push(`created_at <= $${params.length}::timestamptz`);
     }
   }

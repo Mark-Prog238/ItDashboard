@@ -3,6 +3,7 @@
 import * as React from "react";
 import { ChartCard } from "@/components/charts/chart-card";
 import { ChartBar } from "@/components/charts/charts";
+import { useTranslations } from "@/lib/i18n/client";
 import type {
   HypervHost,
   HypervInventorySummary,
@@ -16,21 +17,30 @@ export interface HypervChartsProps {
 }
 
 export function HypervCharts({ hosts, vms, summary }: HypervChartsProps) {
+  const t = useTranslations();
+
   const vmStatusData = React.useMemo(
     () => [
-      { status: "Running", count: summary.runningVms },
-      { status: "Stopped", count: summary.stoppedVms },
-      { status: "Paused", count: summary.pausedVms },
-      { status: "Maintenance", count: summary.maintenanceVms },
+      { status: t("hyperv.vmStatuses.running"), count: summary.runningVms },
+      { status: t("hyperv.vmStatuses.stopped"), count: summary.stoppedVms },
+      { status: t("hyperv.vmStatuses.paused"), count: summary.pausedVms },
+      {
+        status: t("hyperv.vmStatuses.maintenance"),
+        count: summary.maintenanceVms,
+      },
+      {
+        status: t("hyperv.vmStatuses.decommissioned"),
+        count: summary.decommissionedVms,
+      },
     ],
-    [summary]
+    [summary, t]
   );
 
   const hostAllocationData = React.useMemo(() => {
     if (hosts.length === 0) {
       return [
         {
-          host: "No hosts yet",
+          host: t("hyperv.noHostsYet"),
           vcpu: 0,
           ramGb: 0,
           vms: 0,
@@ -51,13 +61,13 @@ export function HypervCharts({ hosts, vms, summary }: HypervChartsProps) {
         vms: hostVms.length,
       };
     });
-  }, [hosts, vms]);
+  }, [hosts, vms, t]);
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <ChartCard
-        title="Virtual Machines by Status"
-        description="Distribution across Running, Stopped, Paused, and Maintenance states"
+        title={t("hyperv.chartVmStatusTitle")}
+        description={t("hyperv.chartVmStatusDesc")}
       >
         <ChartBar
           data={vmStatusData}
@@ -65,7 +75,7 @@ export function HypervCharts({ hosts, vms, summary }: HypervChartsProps) {
           series={[
             {
               key: "count",
-              label: "Virtual Machines",
+              label: t("hyperv.kpiVms"),
               color: "var(--chart-2)",
             },
           ]}
@@ -74,8 +84,8 @@ export function HypervCharts({ hosts, vms, summary }: HypervChartsProps) {
       </ChartCard>
 
       <ChartCard
-        title="Resource Allocation per Hyper-V Host"
-        description="Allocated vCPUs and RAM (GB) across virtual machines on each host"
+        title={t("hyperv.chartHostResourcesTitle")}
+        description={t("hyperv.chartHostResourcesDesc")}
       >
         <ChartBar
           data={hostAllocationData}
@@ -83,12 +93,12 @@ export function HypervCharts({ hosts, vms, summary }: HypervChartsProps) {
           series={[
             {
               key: "vcpu",
-              label: "Allocated vCPU",
+              label: t("hyperv.kpiVcpu"),
               color: "var(--chart-1)",
             },
             {
               key: "ramGb",
-              label: "Allocated RAM (GB)",
+              label: t("hyperv.kpiRam"),
               color: "var(--chart-2)",
             },
           ]}

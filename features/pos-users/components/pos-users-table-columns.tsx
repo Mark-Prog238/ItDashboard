@@ -4,13 +4,19 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { copyToClipboard } from "@/features/actions/actions-copy";
 import { useUserDialog } from "@/features/pos-users/stores/use-user-dialog";
+import { DEFAULT_LOCALE } from "@/lib/i18n/config";
+import { createTranslator, type Translator } from "@/lib/i18n/translate";
 import { features, TableCheckbox } from "@/lib/table-features";
 import type { Users } from "../types";
 
 export const columnHelper = createColumnHelper<typeof features, Users>();
 
-export function getUserColumns(options?: { canEdit?: boolean }) {
+export function getUserColumns(options?: {
+  canEdit?: boolean;
+  t?: Translator;
+}) {
   const canEdit = options?.canEdit ?? true;
+  const t = options?.t ?? createTranslator(DEFAULT_LOCALE);
 
   const baseColumns = [
     columnHelper.display({
@@ -21,7 +27,7 @@ export function getUserColumns(options?: { canEdit?: boolean }) {
             checked={table.getIsAllPageRowsSelected()}
             indeterminate={table.getIsSomePageRowsSelected()}
             onChange={table.getToggleAllPageRowsSelectedHandler()}
-            aria-label="Izberi vse vrstice"
+            aria-label={t("posDevices.selectAllRows")}
           />
         </div>
       ),
@@ -32,7 +38,7 @@ export function getUserColumns(options?: { canEdit?: boolean }) {
             disabled={!row.getCanSelect()}
             indeterminate={row.getIsSomeSelected()}
             onChange={row.getToggleSelectedHandler()}
-            aria-label="Izberi vrstico"
+            aria-label={t("posDevices.selectRow")}
           />
         </div>
       ),
@@ -40,7 +46,7 @@ export function getUserColumns(options?: { canEdit?: boolean }) {
     }),
     columnHelper.accessor((row) => String(row.ValkirePosUserID ?? ""), {
       id: "ValkirePosUserID",
-      header: "USER ID",
+      header: t("posUsers.colUserId"),
       cell: ({ row }) => {
         const users = row.original;
         return copyToClipboard(users.ValkirePosUserID ?? null);
@@ -48,7 +54,7 @@ export function getUserColumns(options?: { canEdit?: boolean }) {
     }),
     columnHelper.accessor((row) => row.FirstName ?? "", {
       id: "FirstName",
-      header: "First Name",
+      header: t("posUsers.colFirstName"),
       cell: ({ row }) => {
         const users = row.original;
         const val = users.FirstName ?? null;
@@ -57,7 +63,7 @@ export function getUserColumns(options?: { canEdit?: boolean }) {
     }),
     columnHelper.accessor((row) => row.LastName ?? "", {
       id: "LastName",
-      header: "Last Name",
+      header: t("posUsers.colLastName"),
       cell: ({ row }) => {
         const users = row.original;
         const val = users.LastName ?? null;
@@ -66,7 +72,7 @@ export function getUserColumns(options?: { canEdit?: boolean }) {
     }),
     columnHelper.accessor((row) => row.Username ?? "", {
       id: "Username",
-      header: "Username",
+      header: t("posUsers.colUsername"),
       cell: ({ row }) => {
         const users = row.original;
         const val = users.Username ?? null;
@@ -75,7 +81,7 @@ export function getUserColumns(options?: { canEdit?: boolean }) {
     }),
     columnHelper.accessor((row) => row.VAT ?? "", {
       id: "VAT",
-      header: "VAT",
+      header: t("posUsers.colVat"),
       cell: ({ row }) => {
         const users = row.original;
         const val = users.VAT ?? null;
@@ -88,9 +94,12 @@ export function getUserColumns(options?: { canEdit?: boolean }) {
     baseColumns.push(
       columnHelper.display({
         id: "actions",
-        header: () => <span className="sr-only">Actions</span>,
+        header: () => <span className="sr-only">{t("common.actions")}</span>,
         cell: ({ row }) => {
           const user = row.original;
+          const editLabel = t("posUsers.editRowAria", {
+            id: user.ValkirePosUserID,
+          });
           return (
             <div className="flex items-center justify-end">
               <Button
@@ -98,11 +107,11 @@ export function getUserColumns(options?: { canEdit?: boolean }) {
                 variant="ghost"
                 size="icon"
                 className="size-8 text-muted-foreground hover:text-foreground"
-                aria-label={`Uredi ${user.ValkirePosUserID}`}
+                aria-label={editLabel}
                 onClick={() => useUserDialog.getState().openEdit(user)}
               >
                 <Pencil className="size-4" />
-                <span className="sr-only">Uredi {user.ValkirePosUserID}</span>
+                <span className="sr-only">{editLabel}</span>
               </Button>
             </div>
           );

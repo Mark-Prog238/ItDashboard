@@ -16,6 +16,7 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import { toast as baseToast } from "@/components/ui/toast";
+import { useTranslations } from "@/lib/i18n/client";
 import { useDeviceDialog } from "../stores/use-device-dialog";
 import {
   createDeviceAction,
@@ -31,26 +32,28 @@ const toast = {
 };
 
 export default function PosDevicesEditRowForm() {
-  const { mode, selectedDevice, closeEdit } = useDeviceDialog();
+  const { open, mode, selectedDevice, sessionId, closeEdit, clearSelection } =
+    useDeviceDialog();
   const router = useRouter();
+  const t = useTranslations();
   const [isPending, startTransition] = React.useTransition();
   const [errorState, setErrorState] = React.useState<{
-    key: string;
+    sessionId: number;
     message: string;
   } | null>(null);
 
-  const isOpen = mode === "create" || (mode === "edit" && !!selectedDevice);
+  const isEditOrCreate =
+    mode === "create" || (mode === "edit" && !!selectedDevice);
+  const isOpen = open && isEditOrCreate;
   const isCreate = mode === "create";
-  const formKey = selectedDevice
-    ? String(selectedDevice.ValkirePosUnitID)
-    : "create-device";
   const formError =
-    errorState && errorState.key === formKey ? errorState.message : null;
+    errorState && errorState.sessionId === sessionId ? errorState.message : null;
   const setFormError = (message: string | null) =>
-    setErrorState(message ? { key: formKey, message } : null);
+    setErrorState(message ? { sessionId, message } : null);
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isPending) return;
     setFormError(null);
     const formData = new FormData(e.currentTarget);
 
@@ -66,17 +69,48 @@ export default function PosDevicesEditRowForm() {
     ).trim();
 
     if (!vehicle || !premiseId || !deviceId) {
-      const msg = "Polja Reg (Vehicle), FiscBusinessPremiseID in FiscElectronicDeviceID so obvezna.";
+      const msg = t("posDevices.validationRequiredClient");
       setFormError(msg);
-      toast.error("Validacijska napaka", msg);
+      toast.error(t("posDevices.validationErrorTitle"), msg);
       return;
     }
 
+    const submitSession = sessionId;
+
     startTransition(async () => {
-      if (isCreate) {
-        const res = await createDeviceAction({
+      try {
+        if (isCreate) {
+          const res = await createDeviceAction({
+            Vehicle: vehicle,
+            Name: name || vehicle,
+            Description: description || null,
+            PosCurrentIPV4: ipv4 || null,
+            FiscBusinessPremiseID: premiseId,
+            FiscElectronicDeviceID: deviceId,
+          });
+
+          if (!res.ok) {
+            if (useDeviceDialog.getState().sessionId === submitSession) {
+              setFormError(res.error);
+            }
+            toast.error(t("posDevices.createFailedTitle"), res.error);
+            return;
+          }
+
+          toast.success(t("posDevices.createSuccessTitle"), res.message);
+          router.refresh();
+          if (useDeviceDialog.getState().sessionId === submitSession) {
+            closeEdit();
+          }
+          return;
+        }
+
+        if (!selectedDevice) return;
+
+        const res = await updateDeviceAction({
+          ValkirePosUnitID: selectedDevice.ValkirePosUnitID,
           Vehicle: vehicle,
-          Name: name || vehicle,
+          Name: name || selectedDevice.Name || vehicle,
           Description: description || null,
           PosCurrentIPV4: ipv4 || null,
           FiscBusinessPremiseID: premiseId,
@@ -84,64 +118,62 @@ export default function PosDevicesEditRowForm() {
         });
 
         if (!res.ok) {
-          setFormError(res.error);
-          toast.error("Dodajanje POS enote ni uspelo", res.error);
+          if (useDeviceDialog.getState().sessionId === submitSession) {
+            setFormError(res.error);
+          }
+          toast.error(t("posDevices.updateFailedTitle"), res.error);
           return;
         }
 
-        toast.add({
-          title: "POS enota dodana",
-          description: res.message,
-          type: "success",
-        });
+        toast.success(t("posDevices.updateSuccessTitle"), res.message);
         router.refresh();
-        closeEdit();
-        return;
+        if (useDeviceDialog.getState().sessionId === submitSession) {
+          closeEdit();
+        }
+      } catch {
+        const msg = t("posDevices.unexpectedError");
+        if (useDeviceDialog.getState().sessionId === submitSession) {
+          setFormError(msg);
+        }
+        toast.error(
+          isCreate
+            ? t("posDevices.createFailedTitle")
+            : t("posDevices.updateFailedTitle"),
+          msg
+        );
       }
-
-      if (!selectedDevice) return;
-
-      const res = await updateDeviceAction({
-        ValkirePosUnitID: selectedDevice.ValkirePosUnitID,
-        Vehicle: vehicle,
-        Name: name || selectedDevice.Name || vehicle,
-        Description: description || null,
-        PosCurrentIPV4: ipv4 || null,
-        FiscBusinessPremiseID: premiseId,
-        FiscElectronicDeviceID: deviceId,
-      });
-
-      if (!res.ok) {
-        setFormError(res.error);
-        toast.error("Posodobitev POS enote ni uspela", res.error);
-        return;
-      }
-
-      toast.add({
-        title: "POS enota posodobljena",
-        description: res.message,
-        type: "success",
-      });
-      router.refresh();
-      closeEdit();
     });
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && closeEdit()}>
-      <DialogContent key={formKey}>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !isPending) {
+          closeEdit();
+        }
+      }}
+      onOpenChangeComplete={(nextOpen) => {
+        if (!nextOpen) {
+          clearSelection();
+        }
+      }}
+    >
+      <DialogContent>
         <DialogHeader>
           <DialogTitle className="font-semibold">
-            {isCreate ? "Dodaj novo POS enoto" : "Posodobi podatke vozila"}
+            {isCreate
+              ? t("posDevices.dialogCreateTitle")
+              : t("posDevices.dialogEditTitle")}
           </DialogTitle>
           <DialogDescription>
             {isCreate
-              ? "Vnesite podatke za nov MobilePOS terminal in davčno blagajno."
-              : "Uredite registracijo vozila, IP naslov in oznake davčne blagajne."}
+              ? t("posDevices.dialogCreateDesc")
+              : t("posDevices.dialogEditDesc")}
           </DialogDescription>
         </DialogHeader>
 
-        <form key={formKey} onSubmit={handleSubmit} className="space-y-4">
+        <form key={sessionId} onSubmit={handleSubmit} className="space-y-4">
           {formError ? (
             <div
               role="alert"
@@ -154,7 +186,7 @@ export default function PosDevicesEditRowForm() {
           <FieldGroup>
             {!isCreate && selectedDevice ? (
               <Field>
-                <Label htmlFor="id">ValkirePosUnitID</Label>
+                <Label htmlFor="id">{t("posDevices.fieldId")}</Label>
                 <Input
                   id="id"
                   name="id"
@@ -166,24 +198,24 @@ export default function PosDevicesEditRowForm() {
             ) : null}
 
             <Field>
-              <Label htmlFor="vehicle">Reg (Vehicle) *</Label>
+              <Label htmlFor="vehicle">{t("posDevices.fieldVehicle")}</Label>
               <Input
                 id="vehicle"
                 name="vehicle"
                 required
                 maxLength={50}
-                placeholder="npr. LJ-BP-001"
+                placeholder={t("posDevices.fieldVehiclePlaceholder")}
                 defaultValue={selectedDevice?.Vehicle ?? ""}
               />
             </Field>
 
             <Field>
-              <Label htmlFor="name">Unit Name</Label>
+              <Label htmlFor="name">{t("posDevices.fieldName")}</Label>
               <Input
                 id="name"
                 name="name"
                 maxLength={50}
-                placeholder="npr. POS Enota 01"
+                placeholder={t("posDevices.fieldNamePlaceholder")}
                 defaultValue={
                   selectedDevice?.Name ?? selectedDevice?.Vehicle ?? ""
                 }
@@ -191,52 +223,54 @@ export default function PosDevicesEditRowForm() {
             </Field>
 
             <Field>
-              <Label htmlFor="PosCurrentIPV4">PosCurrentIPV4</Label>
+              <Label htmlFor="PosCurrentIPV4">{t("posDevices.fieldIp")}</Label>
               <Input
                 id="PosCurrentIPV4"
                 name="PosCurrentIPV4"
                 maxLength={50}
                 className="tabular-nums"
-                placeholder="npr. 10.31.10.101"
+                placeholder={t("posDevices.fieldIpPlaceholder")}
                 defaultValue={selectedDevice?.PosCurrentIPV4 ?? ""}
               />
             </Field>
 
             <Field>
               <Label htmlFor="FiscBusinessPremiseID">
-                FiscBusinessPremiseID *
+                {t("posDevices.fieldPremiseId")}
               </Label>
               <Input
                 id="FiscBusinessPremiseID"
                 name="FiscBusinessPremiseID"
                 required
                 maxLength={50}
-                placeholder="npr. BP01"
+                placeholder={t("posDevices.fieldPremiseIdPlaceholder")}
                 defaultValue={selectedDevice?.FiscBusinessPremiseID ?? ""}
               />
             </Field>
 
             <Field>
               <Label htmlFor="FiscElectronicDeviceID">
-                FiscElectronicDeviceID *
+                {t("posDevices.fieldDeviceId")}
               </Label>
               <Input
                 id="FiscElectronicDeviceID"
                 name="FiscElectronicDeviceID"
                 required
                 maxLength={50}
-                placeholder="npr. POS01"
+                placeholder={t("posDevices.fieldDeviceIdPlaceholder")}
                 defaultValue={selectedDevice?.FiscElectronicDeviceID ?? ""}
               />
             </Field>
 
             <Field>
-              <Label htmlFor="description">Description</Label>
+              <Label htmlFor="description">
+                {t("posDevices.fieldDescription")}
+              </Label>
               <Input
                 id="description"
                 name="description"
                 maxLength={50}
-                placeholder="Opcijski opis enote"
+                placeholder={t("posDevices.fieldDescriptionPlaceholder")}
                 defaultValue={selectedDevice?.Description ?? ""}
               />
             </Field>
@@ -245,16 +279,16 @@ export default function PosDevicesEditRowForm() {
               <DialogClose
                 render={
                   <Button type="button" variant="outline" disabled={isPending}>
-                    Cancel
+                    {t("common.cancel")}
                   </Button>
                 }
               />
               <Button type="submit" disabled={isPending}>
                 {isPending
-                  ? "Saving..."
+                  ? t("common.saving")
                   : isCreate
-                    ? "Create device"
-                    : "Save changes"}
+                    ? t("posDevices.saveCreate")
+                    : t("posDevices.saveEdit")}
               </Button>
             </DialogFooter>
           </FieldGroup>

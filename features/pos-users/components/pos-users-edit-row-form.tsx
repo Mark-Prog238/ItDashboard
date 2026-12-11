@@ -16,6 +16,7 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import { toast as baseToast } from "@/components/ui/toast";
+import { useTranslations } from "@/lib/i18n/client";
 import { useUserDialog } from "../stores/use-user-dialog";
 import {
   createPosUserAction,
@@ -31,24 +32,28 @@ const toast = {
 };
 
 export default function PosUsersEditRowForm() {
-  const { mode, selectedUser, closeDialog } = useUserDialog();
+  const { open, mode, selectedUser, sessionId, closeDialog, clearSelection } =
+    useUserDialog();
   const router = useRouter();
+  const t = useTranslations();
   const [isPending, startTransition] = React.useTransition();
   const [errorState, setErrorState] = React.useState<{
-    key: string;
+    sessionId: number;
     message: string;
   } | null>(null);
 
-  const isOpen = mode === "create" || (mode === "edit" && !!selectedUser);
+  const isEditOrCreate =
+    mode === "create" || (mode === "edit" && !!selectedUser);
+  const isOpen = open && isEditOrCreate;
   const isCreate = mode === "create";
-  const formKey = String(selectedUser?.ValkirePosUserID ?? "create-user");
   const formError =
-    errorState && errorState.key === formKey ? errorState.message : null;
+    errorState && errorState.sessionId === sessionId ? errorState.message : null;
   const setFormError = (message: string | null) =>
-    setErrorState(message ? { key: formKey, message } : null);
+    setErrorState(message ? { sessionId, message } : null);
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isPending) return;
     setFormError(null);
     const formData = new FormData(e.currentTarget);
 
@@ -61,87 +66,112 @@ export default function PosUsersEditRowForm() {
     const initialSecret = String(formData.get("initialSecret") ?? "").trim();
 
     if (!firstName || !lastName || !username) {
-      const msg = "Polja First Name, Last Name in Username so obvezna.";
+      const msg = t("posUsers.validationRequiredClient");
       setFormError(msg);
-      toast.error("Validacijska napaka", msg);
+      toast.error(t("posDevices.validationErrorTitle"), msg);
       return;
     }
 
+    const submitSession = sessionId;
+
     startTransition(async () => {
-      if (isCreate) {
-        const res = await createPosUserAction({
+      try {
+        if (isCreate) {
+          const res = await createPosUserAction({
+            FirstName: firstName,
+            LastName: lastName,
+            Username: username,
+            initialSecret: initialSecret || "BP-POS-INIT",
+            VAT: vat || null,
+            Email: email || null,
+            Phone: phone || null,
+          });
+
+          if (!res.ok) {
+            if (useUserDialog.getState().sessionId === submitSession) {
+              setFormError(res.error);
+            }
+            toast.error(t("posUsers.createFailedTitle"), res.error);
+            return;
+          }
+
+          toast.success(t("posUsers.createSuccessTitle"), res.message);
+          router.refresh();
+          if (useUserDialog.getState().sessionId === submitSession) {
+            closeDialog();
+          }
+          return;
+        }
+
+        if (!selectedUser) return;
+
+        const res = await updatePosUserAction({
+          ValkirePosUserID: selectedUser.ValkirePosUserID,
           FirstName: firstName,
           LastName: lastName,
           Username: username,
-          initialSecret: initialSecret || "BP-POS-INIT",
           VAT: vat || null,
           Email: email || null,
           Phone: phone || null,
         });
 
         if (!res.ok) {
-          setFormError(res.error);
-          toast.error("Dodajanje operaterja ni uspelo", res.error);
+          if (useUserDialog.getState().sessionId === submitSession) {
+            setFormError(res.error);
+          }
+          toast.error(t("posUsers.updateFailedTitle"), res.error);
           return;
         }
 
-        toast.add({
-          title: "Operater dodan",
-          description: res.message,
-          type: "success",
-        });
+        toast.success(t("posUsers.updateSuccessTitle"), res.message);
         router.refresh();
-        closeDialog();
-        return;
+        if (useUserDialog.getState().sessionId === submitSession) {
+          closeDialog();
+        }
+      } catch {
+        const msg = t("posDevices.unexpectedError");
+        if (useUserDialog.getState().sessionId === submitSession) {
+          setFormError(msg);
+        }
+        toast.error(
+          isCreate
+            ? t("posUsers.createFailedTitle")
+            : t("posUsers.updateFailedTitle"),
+          msg
+        );
       }
-
-      if (!selectedUser) return;
-
-      const res = await updatePosUserAction({
-        ValkirePosUserID: selectedUser.ValkirePosUserID,
-        FirstName: firstName,
-        LastName: lastName,
-        Username: username,
-        VAT: vat || null,
-        Email: email || null,
-        Phone: phone || null,
-      });
-
-      if (!res.ok) {
-        setFormError(res.error);
-        toast.error("Posodobitev operaterja ni uspela", res.error);
-        return;
-      }
-
-      toast.add({
-        title: "Operater posodobljen",
-        description: res.message,
-        type: "success",
-      });
-      router.refresh();
-      closeDialog();
     });
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && closeDialog()}>
-      <DialogContent key={selectedUser?.ValkirePosUserID ?? "create-user"}>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !isPending) {
+          closeDialog();
+        }
+      }}
+      onOpenChangeComplete={(nextOpen) => {
+        if (!nextOpen) {
+          clearSelection();
+        }
+      }}
+    >
+      <DialogContent>
         <DialogHeader>
           <DialogTitle className="font-semibold">
-            {isCreate ? "Dodaj novega POS operaterja" : "Posodobi operaterja"}
+            {isCreate
+              ? t("posUsers.dialogCreateTitle")
+              : t("posUsers.dialogEditTitle")}
           </DialogTitle>
           <DialogDescription>
             {isCreate
-              ? "Vnesite podatke za novega MobilePOS operaterja / voznika."
-              : "Uredite osebne podatke, uporabniško ime in davčno številko operaterja."}
+              ? t("posUsers.dialogCreateDesc")
+              : t("posUsers.dialogEditDesc")}
           </DialogDescription>
         </DialogHeader>
 
-        <form
-          key={selectedUser?.ValkirePosUserID ?? "create-user"}
-          onSubmit={handleSubmit}
-          className="space-y-4"
-        >
+        <form key={sessionId} onSubmit={handleSubmit} className="space-y-4">
           {formError ? (
             <div
               role="alert"
@@ -154,7 +184,7 @@ export default function PosUsersEditRowForm() {
           <FieldGroup>
             {!isCreate && selectedUser ? (
               <Field>
-                <Label htmlFor="user-id">ValkirePosUserID</Label>
+                <Label htmlFor="user-id">{t("posUsers.fieldId")}</Label>
                 <Input
                   id="user-id"
                   name="user-id"
@@ -166,88 +196,93 @@ export default function PosUsersEditRowForm() {
             ) : null}
 
             <Field>
-              <Label htmlFor="FirstName">First Name *</Label>
+              <Label htmlFor="FirstName">{t("posUsers.fieldFirstName")}</Label>
               <Input
                 id="FirstName"
                 name="FirstName"
                 required
                 maxLength={50}
-                placeholder="npr. Janez"
+                placeholder={t("posUsers.fieldFirstNamePlaceholder")}
                 defaultValue={selectedUser?.FirstName ?? ""}
               />
             </Field>
 
             <Field>
-              <Label htmlFor="LastName">Last Name *</Label>
+              <Label htmlFor="LastName">{t("posUsers.fieldLastName")}</Label>
               <Input
                 id="LastName"
                 name="LastName"
                 required
                 maxLength={50}
-                placeholder="npr. Novak"
+                placeholder={t("posUsers.fieldLastNamePlaceholder")}
                 defaultValue={selectedUser?.LastName ?? ""}
               />
             </Field>
 
             <Field>
-              <Label htmlFor="Username">Username *</Label>
+              <Label htmlFor="Username">{t("posUsers.fieldUsername")}</Label>
               <Input
                 id="Username"
                 name="Username"
                 required
                 maxLength={50}
-                placeholder="npr. jnovak"
+                placeholder={t("posUsers.fieldUsernamePlaceholder")}
                 defaultValue={selectedUser?.Username ?? ""}
               />
             </Field>
 
             <Field>
-              <Label htmlFor="VAT">VAT (Davčna številka)</Label>
+              <Label htmlFor="VAT">{t("posUsers.fieldVat")}</Label>
               <Input
                 id="VAT"
                 name="VAT"
                 maxLength={50}
                 className="tabular-nums"
-                placeholder="npr. 12345678"
+                placeholder={t("posUsers.fieldVatPlaceholder")}
                 defaultValue={selectedUser?.VAT ?? ""}
               />
             </Field>
 
             <Field>
-              <Label htmlFor="Email">Email</Label>
+              <Label htmlFor="Email">{t("posUsers.fieldEmail")}</Label>
               <Input
                 id="Email"
                 name="Email"
                 type="email"
                 maxLength={50}
-                placeholder="npr. janez.novak@butanplin.si"
+                placeholder={t("posUsers.fieldEmailPlaceholder")}
                 defaultValue={selectedUser?.Email ?? ""}
               />
             </Field>
 
             <Field>
-              <Label htmlFor="Phone">Phone</Label>
+              <Label htmlFor="Phone">{t("posUsers.fieldPhone")}</Label>
               <Input
                 id="Phone"
                 name="Phone"
                 maxLength={50}
                 className="tabular-nums"
-                placeholder="npr. +386 41 000 000"
+                placeholder={t("posUsers.fieldPhonePlaceholder")}
                 defaultValue={selectedUser?.Phone ?? ""}
               />
             </Field>
 
             {isCreate ? (
               <Field>
-                <Label htmlFor="initialSecret">Initial POS PIN / Credential</Label>
+                <Label htmlFor="initialSecret">
+                  {t("posUsers.fieldInitialSecret")}
+                </Label>
                 <Input
                   id="initialSecret"
                   name="initialSecret"
                   type="password"
                   maxLength={50}
                   autoComplete="new-password"
-                  placeholder="Začetni PIN ali geslo (min 4 znaki)"
+                  placeholder={t("posUsers.fieldInitialSecretPlaceholder")}
                 />
+                <p className="text-[11px] text-muted-foreground">
+                  {t("posUsers.fieldInitialSecretHint")}
+                </p>
               </Field>
             ) : null}
 
@@ -255,16 +290,16 @@ export default function PosUsersEditRowForm() {
               <DialogClose
                 render={
                   <Button type="button" variant="outline" disabled={isPending}>
-                    Cancel
+                    {t("common.cancel")}
                   </Button>
                 }
               />
               <Button type="submit" disabled={isPending}>
                 {isPending
-                  ? "Saving..."
+                  ? t("common.saving")
                   : isCreate
-                    ? "Create operator"
-                    : "Save changes"}
+                    ? t("posUsers.saveCreate")
+                    : t("posUsers.saveEdit")}
               </Button>
             </DialogFooter>
           </FieldGroup>

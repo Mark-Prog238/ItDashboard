@@ -8,10 +8,18 @@ const globalForPg = globalThis as unknown as {
   dashboardDBErrorListenerAttached?: boolean;
 };
 
+const configuredPort = process.env.DATABASE_PORT?.trim()
+  ? Number(process.env.DATABASE_PORT.trim())
+  : undefined;
+
 export const dashboardDB: Pool =
   globalForPg.dashboardDB ??
   new Pool({
     host: process.env.DATABASE_HOST,
+    port:
+      configuredPort && Number.isInteger(configuredPort) && configuredPort > 0
+        ? configuredPort
+        : undefined,
     user: process.env.DATABASE_USER,
     password: process.env.DATABASE_PASSWORD,
     database: process.env.DATABASE_NAME,

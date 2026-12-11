@@ -1,4 +1,6 @@
 import { dashboardDB } from "@/lib/db/pg-pool";
+import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/config";
+import { createTranslator } from "@/lib/i18n/translate";
 import { createChildLogger } from "@/lib/logger";
 
 const log = createChildLogger("hyperv:db");
@@ -58,6 +60,10 @@ export async function ensureHypervTables(): Promise<void> {
           ON hyperv_hosts (LOWER(hostname));
       `);
       await dashboardDB.query(`
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_hyperv_hosts_hostname_lower
+          ON hyperv_hosts (LOWER(hostname));
+      `).catch(() => {});
+      await dashboardDB.query(`
         CREATE INDEX IF NOT EXISTS idx_hyperv_hosts_status
           ON hyperv_hosts (status);
       `);
@@ -78,6 +84,10 @@ export async function ensureHypervTables(): Promise<void> {
           ON hyperv_vms (LOWER(vm_name));
       `);
       await dashboardDB.query(`
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_hyperv_vms_host_vm_name_lower
+          ON hyperv_vms (host_id, LOWER(vm_name));
+      `).catch(() => {});
+      await dashboardDB.query(`
         CREATE INDEX IF NOT EXISTS idx_hyperv_vms_ip_address
           ON hyperv_vms (ip_address);
       `);
@@ -94,29 +104,29 @@ export async function ensureHypervTables(): Promise<void> {
 export function mapHypervPgError(
   err: unknown,
   entity: "host" | "vm",
-  operation: "create" | "update" | "delete"
+  operation: "create" | "update" | "delete",
+  locale: Locale = DEFAULT_LOCALE
 ): string {
+  const t = createTranslator(locale);
   const code =
     err && typeof err === "object" && "code" in err
       ? String((err as { code?: unknown }).code ?? "")
       : "";
 
   if (code === "23505") {
-    return entity === "host"
-      ? "A Hyper-V host with that hostname already exists."
-      : "A virtual machine with that name already exists on the selected host.";
+    return t("hyperv.server.duplicateRecord");
   }
 
   if (code === "23503") {
     if (entity === "host" && operation === "delete") {
-      return "Cannot delete Hyper-V host while virtual machines are still assigned to it.";
+      return t("hyperv.server.hostHasVms");
     }
-    return "The selected parent Hyper-V host does not exist.";
+    return t("hyperv.server.foreignKeyHost");
   }
 
   if (code === "23514") {
-    return "One or more resource values failed database constraint checks.";
+    return t("hyperv.server.invalidPayload");
   }
 
-  return `Failed to ${operation} Hyper-V ${entity}. Please try again.`;
+  return t("hyperv.server.dbError");
 }

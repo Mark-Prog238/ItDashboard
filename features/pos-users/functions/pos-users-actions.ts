@@ -11,94 +11,85 @@ import {
 import type { PosUserId, Users } from "@/features/pos-users/types";
 import { logAudit } from "@/lib/audit";
 import { CACHE_TAGS } from "@/lib/cache-tags";
+import { getServerT } from "@/lib/i18n/server";
+import type { Translator } from "@/lib/i18n/translate";
 import { createChildLogger } from "@/lib/logger";
 
 const log = createChildLogger("pos-users:actions");
 
-const createUserSchema = z.object({
-  ValkirePosUserCode: z.number().int().positive().optional(),
-  FirstName: z
+function buildOptionalEmailSchema(t: Translator) {
+  return z
     .string()
     .trim()
-    .min(1, "FirstName is required")
-    .max(50, "FirstName must be at most 50 characters"),
-  LastName: z
-    .string()
-    .trim()
-    .min(1, "LastName is required")
-    .max(50, "LastName must be at most 50 characters"),
-  Username: z
-    .string()
-    .trim()
-    .min(1, "Username is required")
-    .max(50, "Username must be at most 50 characters"),
-  initialSecret: z
-    .string()
-    .trim()
-    .min(4, "Initial operator PIN/credential must be at least 4 characters")
-    .max(50, "Initial operator credential must be at most 50 characters")
-    .optional(),
-  VAT: z
-    .string()
-    .trim()
-    .max(50, "VAT must be at most 50 characters")
+    .max(50, t("posUsers.server.maxLength"))
+    .refine(
+      (val) => val === "" || z.email().safeParse(val).success,
+      t("posUsers.server.invalidEmail")
+    )
     .optional()
-    .nullable(),
-  Email: z
-    .string()
-    .trim()
-    .max(50, "Email must be at most 50 characters")
-    .optional()
-    .nullable(),
-  Phone: z
-    .string()
-    .trim()
-    .max(50, "Phone must be at most 50 characters")
-    .optional()
-    .nullable(),
-  WebAccess: z.number().int().min(0).max(1).optional().nullable(),
-});
+    .nullable();
+}
 
-const updateUserSchema = z.object({
-  ValkirePosUserID: z.union([
-    z.string().trim().min(1, "ValkirePosUserID is required").max(50),
-    z.number().int().positive(),
-  ]),
-  FirstName: z
-    .string()
-    .trim()
-    .min(1, "FirstName is required")
-    .max(50, "FirstName must be at most 50 characters"),
-  LastName: z
-    .string()
-    .trim()
-    .min(1, "LastName is required")
-    .max(50, "LastName must be at most 50 characters"),
-  Username: z
-    .string()
-    .trim()
-    .min(1, "Username is required")
-    .max(50, "Username must be at most 50 characters"),
-  VAT: z
-    .string()
-    .trim()
-    .max(50, "VAT must be at most 50 characters")
-    .optional()
-    .nullable(),
-  Email: z
-    .string()
-    .trim()
-    .max(50, "Email must be at most 50 characters")
-    .optional()
-    .nullable(),
-  Phone: z
-    .string()
-    .trim()
-    .max(50, "Phone must be at most 50 characters")
-    .optional()
-    .nullable(),
-  WebAccess: z.number().int().min(0).max(1).optional().nullable(),
-});
+function buildCreateUserSchema(t: Translator) {
+  const maxMsg = t("posUsers.server.maxLength");
+  return z.object({
+    ValkirePosUserCode: z.number().int().positive().optional(),
+    FirstName: z
+      .string()
+      .trim()
+      .min(1, t("posUsers.server.firstNameRequired"))
+      .max(50, maxMsg),
+    LastName: z
+      .string()
+      .trim()
+      .min(1, t("posUsers.server.lastNameRequired"))
+      .max(50, maxMsg),
+    Username: z
+      .string()
+      .trim()
+      .min(1, t("posUsers.server.usernameRequired"))
+      .max(50, maxMsg),
+    initialSecret: z
+      .string()
+      .trim()
+      .min(4, t("posUsers.server.secretMinLength"))
+      .max(50, maxMsg)
+      .optional(),
+    VAT: z.string().trim().max(50, maxMsg).optional().nullable(),
+    Email: buildOptionalEmailSchema(t),
+    Phone: z.string().trim().max(50, maxMsg).optional().nullable(),
+    WebAccess: z.number().int().min(0).max(1).optional().nullable(),
+  });
+}
+
+function buildUpdateUserSchema(t: Translator) {
+  const maxMsg = t("posUsers.server.maxLength");
+  return z.object({
+    ValkirePosUserID: z.union([
+      z.string().trim().min(1, t("posUsers.server.missingUserId")).max(50),
+      z.number().int().positive(),
+    ]),
+    FirstName: z
+      .string()
+      .trim()
+      .min(1, t("posUsers.server.firstNameRequired"))
+      .max(50, maxMsg),
+    LastName: z
+      .string()
+      .trim()
+      .min(1, t("posUsers.server.lastNameRequired"))
+      .max(50, maxMsg),
+    Username: z
+      .string()
+      .trim()
+      .min(1, t("posUsers.server.usernameRequired"))
+      .max(50, maxMsg),
+    VAT: z.string().trim().max(50, maxMsg).optional().nullable(),
+    Email: buildOptionalEmailSchema(t),
+    Phone: z.string().trim().max(50, maxMsg).optional().nullable(),
+    WebAccess: z.number().int().min(0).max(1).optional().nullable(),
+  });
+}
 
 function invalidateUserCaches() {
   for (const tag of [CACHE_TAGS.posUsers, CACHE_TAGS.posUsersCount]) {
@@ -117,6 +108,7 @@ export type UserMutationResult =
 export async function createPosUserAction(
   rawInput: unknown
 ): Promise<UserMutationResult> {
+  const t = await getServerT();
   const auth = await requireAuthorized(
     "MOBILE_POS_USERS_CREATE",
     "pos_user_create",
@@ -126,10 +118,10 @@ export async function createPosUserAction(
     return { ok: false, error: auth.error };
   }
 
-  const parsed = createUserSchema.safeParse(rawInput);
+  const parsed = buildCreateUserSchema(t).safeParse(rawInput);
   if (!parsed.success) {
     const firstIssue =
-      parsed.error.issues[0]?.message ?? "Neveljavni podatki za operaterja.";
+      parsed.error.issues[0]?.message ?? t("posDevices.validationErrorTitle");
     await logAudit({
       userId: auth.session.user.id,
       userEmail: auth.session.user.email,
@@ -187,22 +179,30 @@ export async function createPosUserAction(
 
     return {
       ok: true,
-      message: "Operater je bil uspešno dodan.",
+      message: t("posUsers.server.createSuccess", {
+        id: String(created.ValkirePosUserID),
+        name: `${created.FirstName ?? ""} ${created.LastName ?? ""}`.trim(),
+      }),
       user: created,
     };
   } catch (err) {
     log.error({ err }, "Failed to create POS operator");
+    const errMsg = err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300);
     await logAudit({
       userId: auth.session.user.id,
       userEmail: auth.session.user.email,
       action: "pos_user_create",
       resourceType: "ValkirePosUser",
       status: "error",
-      details: { reason: "database_error" },
+      details: {
+        reason: "database_error",
+        errorName: err instanceof Error ? err.name : "Error",
+        errorMessage: errMsg,
+      },
     });
     return {
       ok: false,
-      error: "Napaka pri dodajanju operaterja v bazo.",
+      error: t("posUsers.server.dbSaveError"),
     };
   }
 }
@@ -210,6 +210,7 @@ export async function createPosUserAction(
 export async function updatePosUserAction(
   rawInput: unknown
 ): Promise<UserMutationResult> {
+  const t = await getServerT();
   const auth = await requireAuthorized(
     "MOBILE_POS_USERS_EDIT",
     "pos_user_edit",
@@ -219,10 +220,10 @@ export async function updatePosUserAction(
     return { ok: false, error: auth.error };
   }
 
-  const parsed = updateUserSchema.safeParse(rawInput);
+  const parsed = buildUpdateUserSchema(t).safeParse(rawInput);
   if (!parsed.success) {
     const firstIssue =
-      parsed.error.issues[0]?.message ?? "Neveljavni podatki za posodobitev.";
+      parsed.error.issues[0]?.message ?? t("posDevices.validationErrorTitle");
     await logAudit({
       userId: auth.session.user.id,
       userEmail: auth.session.user.email,
@@ -244,7 +245,23 @@ export async function updatePosUserAction(
 
   try {
     const before = await getUserById(userId);
-    await updateUserData({
+    if (!before) {
+      await logAudit({
+        userId: auth.session.user.id,
+        userEmail: auth.session.user.email,
+        action: "pos_user_edit",
+        resourceType: "ValkirePosUser",
+        resourceId: String(userId),
+        status: "failure",
+        details: { reason: "not_found" },
+      });
+      return {
+        ok: false,
+        error: t("posUsers.server.userNotFound"),
+      };
+    }
+
+    const updateRes = await updateUserData({
       ValkirePosUserID: userId,
       FirstName: parsed.data.FirstName,
       LastName: parsed.data.LastName,
@@ -254,6 +271,23 @@ export async function updatePosUserAction(
       Phone: parsed.data.Phone,
       WebAccess: parsed.data.WebAccess,
     });
+
+    if ((updateRes.rowsAffected?.[0] ?? 0) === 0) {
+      await logAudit({
+        userId: auth.session.user.id,
+        userEmail: auth.session.user.email,
+        action: "pos_user_edit",
+        resourceType: "ValkirePosUser",
+        resourceId: String(userId),
+        status: "failure",
+        details: { reason: "not_found" },
+      });
+      return {
+        ok: false,
+        error: t("posUsers.server.userNotFound"),
+      };
+    }
+
     const after = (await getUserById(userId)) ?? {
       ...before,
       ...parsed.data,
@@ -276,10 +310,14 @@ export async function updatePosUserAction(
 
     return {
       ok: true,
-      message: "Podatki operaterja so bili uspešno posodobljeni.",
+      message: t("posUsers.server.updateSuccess", {
+        id: String(userId),
+        name: `${parsed.data.FirstName} ${parsed.data.LastName}`.trim(),
+      }),
     };
   } catch (err) {
     log.error({ err, userId }, "Failed to update POS operator");
+    const errMsg = err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300);
     await logAudit({
       userId: auth.session.user.id,
       userEmail: auth.session.user.email,
@@ -287,11 +325,15 @@ export async function updatePosUserAction(
       resourceType: "ValkirePosUser",
       resourceId: String(userId),
       status: "error",
-      details: { reason: "database_error" },
+      details: {
+        reason: "database_error",
+        errorName: err instanceof Error ? err.name : "Error",
+        errorMessage: errMsg,
+      },
     });
     return {
       ok: false,
-      error: "Napaka pri posodabljanju operaterja v bazi.",
+      error: t("posUsers.server.dbSaveError"),
     };
   }
 }

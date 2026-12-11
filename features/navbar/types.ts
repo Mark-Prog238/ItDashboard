@@ -27,6 +27,20 @@ export function isSafeNavUrl(url: string): boolean {
     }
 }
 
+export function extractInternalPathname(url: string): string | null {
+    const trimmed = url.trim();
+    if (!trimmed || !trimmed.startsWith("/")) {
+        return null;
+    }
+    if (trimmed.startsWith("//") || trimmed.startsWith("/\\")) {
+        return null;
+    }
+    const qIndex = trimmed.search(/[?#]/);
+    const rawPath = qIndex === -1 ? trimmed : trimmed.slice(0, qIndex);
+    const normalized = rawPath.toLowerCase().replace(/\/+$/, "");
+    return normalized || "/";
+}
+
 export const navItemSchema = z.object({
     id: z.string().trim().min(1).max(80),
     title: z

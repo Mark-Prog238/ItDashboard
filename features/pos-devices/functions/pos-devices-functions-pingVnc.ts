@@ -3,6 +3,8 @@
 import { checkHostVncStatus } from "./pos-devices-functions-checkVnc";
 import { pingDeviceStatusToast } from "@/app/actions/toasts";
 import { toast } from "@/components/ui/toast";
+import { getClientLocale } from "@/lib/i18n/client";
+import { createTranslator } from "@/lib/i18n/translate";
 
 export interface TcpPingResult {
   host: string;
@@ -13,27 +15,44 @@ export interface TcpPingResult {
   error?: string;
 }
 
-const CLIENT_IPV4_RE =
+export const CLIENT_IPV4_RE =
   /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 
+export function isValidIpv4Address(ip: string | null | undefined): boolean {
+  const trimmed = ip?.trim() ?? "";
+  return Boolean(trimmed) && CLIENT_IPV4_RE.test(trimmed);
+}
+
 export const pingDevice = async (ip: string | null | undefined) => {
-  const trimmed = ip?.trim();
-  if (!trimmed) {
+  const t = createTranslator(getClientLocale());
+  const trimmed = ip?.trim() ?? "";
+  if (!isValidIpv4Address(trimmed)) {
     toast.add({
-      title: "Ping ni mogoč",
-      description: "Naprava nima aktivnega IPv4 naslova.",
+      title: t("posDevices.vncInvalidIpTitle"),
+      description: t("posDevices.vncInvalidIpDesc"),
       type: "warning",
     });
     return;
   }
 
-  const res = await checkHostVncStatus(trimmed, 5900);
-  if (res.online) {
-    const msg = `Čas odziva: ${res.latencyMs ?? 0}ms`;
-    pingDeviceStatusToast(trimmed, "ONLINE", msg);
-  } else {
-    const msg = `OFFLINE (${res.error ?? "Nedosegljivo"})`;
-    pingDeviceStatusToast(trimmed, "OFFLINE", msg);
+  try {
+    const res = await checkHostVncStatus(trimmed, 5900);
+    if (res.online) {
+      pingDeviceStatusToast(
+        trimmed,
+        "ONLINE",
+        t("posDevices.toastPingOnlineDesc", { ms: res.latencyMs ?? 0 })
+      );
+    } else {
+      const detail = res.error || t("posDevices.toastPingOfflineDesc");
+      pingDeviceStatusToast(trimmed, "OFFLINE", detail);
+    }
+  } catch {
+    toast.add({
+      title: t("posDevices.vncPingFailedTitle"),
+      description: t("posDevices.vncCheckNetworkError"),
+      type: "error",
+    });
   }
 };
 
@@ -57,23 +76,25 @@ export const openVncViewer = (
   ip: string | null | undefined,
   unitLabel?: string | number | null
 ) => {
+  const t = createTranslator(getClientLocale());
   const trimmed = ip?.trim() ?? "";
-  if (!trimmed || !CLIENT_IPV4_RE.test(trimmed)) {
+  if (!isValidIpv4Address(trimmed)) {
     toast.add({
-      title: "VNC povezava ni mogoča",
-      description: "Naprava nima veljavnega IPv4 naslova.",
+      title: t("posDevices.vncInvalidIpTitle"),
+      description: t("posDevices.vncInvalidIpDesc"),
       type: "warning",
     });
-    return;
+    return false;
   }
 
   launchVncApp(trimmed);
 
   toast.add({
-    title: `Zagon VNC aplikacije (${trimmed}:5900)`,
+    title: t("posDevices.vncLaunchingTitle", { ip: trimmed }),
     description: unitLabel
-      ? `Odpiram VNC povezavo za enoto ${String(unitLabel)} (${trimmed}:5900).`
-      : `Odpiram VNC aplikacijo za ${trimmed}:5900.`,
+      ? `${String(unitLabel)} (${trimmed}:5900) — ${t("posDevices.vncLaunchingDesc")}`
+      : t("posDevices.vncLaunchingDesc"),
     type: "info",
   });
+  return true;
 };

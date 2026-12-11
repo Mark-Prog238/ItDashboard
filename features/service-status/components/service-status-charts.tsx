@@ -3,6 +3,7 @@
 import * as React from "react";
 import { ChartCard } from "@/components/charts/chart-card";
 import { ChartBar } from "@/components/charts/charts";
+import { useTranslations } from "@/lib/i18n/client";
 import type { ServicesStatusResult, ServiceStatusItem } from "../types";
 
 export interface ServiceStatusChartsProps {
@@ -14,15 +15,17 @@ export function ServiceStatusCharts({
   services,
   summary,
 }: ServiceStatusChartsProps) {
+  const t = useTranslations();
+
   const healthDistributionData = React.useMemo(
     () => [
-      { status: "Operational", count: summary.operational },
-      { status: "Degraded", count: summary.degraded },
-      { status: "Outage", count: summary.outage },
-      { status: "Maintenance", count: summary.maintenance },
-      { status: "Unreachable", count: summary.unknown },
+      { status: t("status.healthLabels.operational"), count: summary.operational },
+      { status: t("status.healthLabels.degraded"), count: summary.degraded },
+      { status: t("status.healthLabels.outage"), count: summary.outage },
+      { status: t("status.healthLabels.maintenance"), count: summary.maintenance },
+      { status: t("status.healthLabels.unknown"), count: summary.unknown },
     ],
-    [summary]
+    [summary, t]
   );
 
   const providerData = React.useMemo(() => {
@@ -36,25 +39,18 @@ export function ServiceStatusCharts({
     return categories.map((cat) => {
       const inCat = services.filter((s) => s.category === cat);
       return {
-        category:
-          cat === "Microsoft Cloud & M365"
-            ? "Microsoft & M365"
-            : cat === "Developer & DevOps"
-            ? "Dev & DevOps"
-            : cat === "Cloud Infrastructure"
-            ? "Cloud Infra"
-            : "Network & Edge",
+        category: t(`status.categories.${cat}`),
         healthy: inCat.filter((s) => s.health === "operational").length,
         issues: inCat.filter((s) => s.health !== "operational").length,
       };
     });
-  }, [services]);
+  }, [services, t]);
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <ChartCard
-        title="Service Health Breakdown"
-        description="Current operational vs. degraded, outage, and unreachable services"
+        title={t("status.chartHealthTitle")}
+        description={t("status.chartHealthDesc")}
       >
         <ChartBar
           data={healthDistributionData}
@@ -62,7 +58,7 @@ export function ServiceStatusCharts({
           series={[
             {
               key: "count",
-              label: "Services",
+              label: t("dashboard.domains.services"),
               color: "var(--chart-2)",
             },
           ]}
@@ -71,8 +67,8 @@ export function ServiceStatusCharts({
       </ChartCard>
 
       <ChartCard
-        title="Health by Service Category"
-        description="Operational vs. impacted services across Microsoft 365, Network, DevOps, and Cloud"
+        title={t("status.chartCategoryTitle")}
+        description={t("status.chartCategoryDesc")}
       >
         <ChartBar
           data={providerData}
@@ -80,12 +76,12 @@ export function ServiceStatusCharts({
           series={[
             {
               key: "healthy",
-              label: "Operational",
+              label: t("status.healthLabels.operational"),
               color: "var(--chart-2)",
             },
             {
               key: "issues",
-              label: "Degraded / Unreachable",
+              label: t("status.tabImpacted"),
               color: "var(--chart-1)",
             },
           ]}

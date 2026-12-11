@@ -23,6 +23,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TablePaginationFooter } from "@/features/tables/table-footer";
+import { useLocale } from "@/lib/i18n/client";
 import { exportToCsv, features } from "@/lib/table-features";
 import { useDeviceDialog } from "../stores/use-device-dialog";
 import type { Devices } from "../types";
@@ -39,9 +40,17 @@ export default function DeviceTable({
   canCreate?: boolean;
   canEdit?: boolean;
 }) {
+  const { t, intlLocale } = useLocale();
+
+  React.useEffect(() => {
+    return () => {
+      useDeviceDialog.getState().reset();
+    };
+  }, []);
+
   const tableColumns = React.useMemo(
-    () => getDeviceColumns({ canEdit }),
-    [canEdit]
+    () => getDeviceColumns({ canEdit, t, intlLocale }),
+    [canEdit, t, intlLocale]
   );
 
   const table = useTable(
@@ -50,6 +59,7 @@ export default function DeviceTable({
       features,
       columns: tableColumns,
       data,
+      getRowId: (row) => String(row.ValkirePosUnitID),
       globalFilterFn: "includesString",
     },
     (state) => state
@@ -68,10 +78,10 @@ export default function DeviceTable({
         <div className="flex h-9 w-full max-w-sm items-center gap-2 rounded-md border border-input bg-background px-3 shadow-xs focus-within:ring-1 focus-within:ring-ring">
           <Search className="size-4 shrink-0 text-muted-foreground" />
           <Input
-            aria-label="Search POS devices"
+            aria-label={t("posDevices.searchAria")}
             defaultValue={table.state.globalFilter ?? ""}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search all columns..."
+            placeholder={t("posDevices.searchPlaceholder")}
             className="h-full border-0 bg-transparent p-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
           />
         </div>
@@ -83,7 +93,7 @@ export default function DeviceTable({
             onClick={() => exportToCsv(table, "pos-naprave.csv")}
           >
             <Sheet className="size-4" />
-            <span>Export CSV</span>
+            <span>{t("common.exportCsv")}</span>
           </Button>
           {canCreate ? (
             <Button
@@ -93,7 +103,7 @@ export default function DeviceTable({
               onClick={() => useDeviceDialog.getState().openCreate()}
             >
               <CirclePlus className="size-4" />
-              <span>Add new device</span>
+              <span>{t("posDevices.addNewDevice")}</span>
             </Button>
           ) : null}
         </div>
@@ -148,7 +158,7 @@ export default function DeviceTable({
                   colSpan={tableColumns.length}
                   className="h-24 text-center text-muted-foreground"
                 >
-                  No results.
+                  {t("common.noResults")}
                 </TableCell>
               </TableRow>
             ) : (

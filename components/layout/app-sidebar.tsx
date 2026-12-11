@@ -18,6 +18,8 @@ import {
 import type { NavbarConfig } from "@/features/navbar/types";
 import { useNavbarStore } from "@/features/navbar/stores/use-navbar-store";
 import { NavIcon } from "@/features/navbar/icon-registry";
+import { useLocale } from "@/lib/i18n/client";
+import { resolveNavLabel } from "@/lib/i18n/translate";
 
 export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   initialConfig?: NavbarConfig;
@@ -29,6 +31,7 @@ export function AppSidebar({
   user,
   ...props
 }: AppSidebarProps) {
+  const { locale, t } = useLocale();
   const storeConfig = useNavbarStore((state) => state.config);
   const hydrated = useNavbarStore((state) => state.hydrated);
   const hydrate = useNavbarStore((state) => state.hydrate);
@@ -47,19 +50,19 @@ export function AppSidebar({
         .filter((cat) => !cat.hidden)
         .map((cat) => ({
           id: cat.id,
-          title: cat.title,
+          title: resolveNavLabel(cat.id, cat.title, locale),
           icon: <NavIcon name={cat.icon} />,
           items: cat.items
             .filter((item) => !item.hidden)
             .map((item) => ({
               id: item.id,
-              title: item.title,
+              title: resolveNavLabel(item.id, item.title, locale),
               url: item.url,
               target: item.target,
               icon: <NavIcon name={item.icon} />,
             })),
         })),
-    [activeConfig]
+    [activeConfig, locale]
   );
 
   return (
@@ -71,10 +74,10 @@ export function AppSidebar({
               <SidebarMenuButton
                 size="lg"
                 render={
-                  <Link href="/dashboard" aria-label="Butan Plin Dashboard" />
+                  <Link href="/dashboard" aria-label={t("nav.dashboardAria")} />
                 }
               >
-                <BrandLogo showSubtitle={true} subtitle="Dashboard" />
+                <BrandLogo showSubtitle={true} subtitle={t("common.dashboard")} />
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>

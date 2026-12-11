@@ -1,24 +1,33 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { PageHeader } from "@/components/layout/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
     getCachedSession,
     getCachedUserGroups,
 } from "@/features/auth/functions/auth-ldap-helper";
 import { NavbarSettingsEditor } from "@/features/navbar/components/navbar-settings-editor";
+import { LanguageSettingsCard } from "@/features/settings/components/language-settings-card";
 import {
     buildDefaultNavbarForUser,
     getAuthorizedCatalogForUser,
     sanitizeNavbarForUser,
 } from "@/features/navbar/nav-catalog";
 import { getUserNavbarConfig } from "@/features/navbar/queries/navbar-queries";
+import { getServerLocale } from "@/lib/i18n/server";
+import { createTranslator } from "@/lib/i18n/translate";
 
 async function SettingsContent() {
-    const session = await getCachedSession();
+    const [session, locale] = await Promise.all([
+        getCachedSession(),
+        getServerLocale(),
+    ]);
 
     if (!session?.user?.id) {
         redirect("/");
     }
+
+    const t = createTranslator(locale);
 
     const [savedConfig, groups] = await Promise.all([
         getUserNavbarConfig(session.user.id),
@@ -31,11 +40,19 @@ async function SettingsContent() {
     const authorizedCatalog = getAuthorizedCatalogForUser(groups);
 
     return (
-        <NavbarSettingsEditor
-            initialConfig={initialConfig}
-            isCustomizedInitial={savedConfig !== null}
-            authorizedCatalog={authorizedCatalog}
-        />
+        <div className="space-y-6">
+            <PageHeader
+                eyebrow={t("settings.eyebrow")}
+                title={t("settings.pageTitle")}
+                description={t("settings.navSectionDescription")}
+            />
+            <LanguageSettingsCard />
+            <NavbarSettingsEditor
+                initialConfig={initialConfig}
+                isCustomizedInitial={savedConfig !== null}
+                authorizedCatalog={authorizedCatalog}
+            />
+        </div>
     );
 }
 

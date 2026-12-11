@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ComponentProps } from "react";
+import { useState, type ComponentProps, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { ShieldCheckIcon, LockKeyholeIcon } from "lucide-react";
@@ -17,18 +17,22 @@ import {
 } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useTranslations } from "@/lib/i18n/client";
 
 export function LoginForm({ className, ...props }: ComponentProps<"div">) {
+  const t = useTranslations();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
 
-  const handleSubmit = async (form: FormData) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
     setError(null);
     setLoading(true);
 
-    const username = ((form.get("username") as string) ?? "").trim();
-    const password = (form.get("password") as string) ?? "";
+    const trimmedUsername = username.trim();
 
     try {
       const response = await fetch("/api/auth/sign-in/ldap", {
@@ -36,20 +40,23 @@ export function LoginForm({ className, ...props }: ComponentProps<"div">) {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username: trimmedUsername, password }),
       });
 
-      const data = (await response.json()) as { message?: string };
+      const data = (await response.json().catch(() => ({}))) as {
+        message?: string;
+      };
 
       if (!response.ok) {
-        setError(data.message || "Napačno uporabniško ime ali geslo.");
+        setError(data.message || t("auth.invalidCredentials"));
+        setPassword("");
         setLoading(false);
         return;
       }
 
       router.replace("/dashboard");
     } catch {
-      setError("Napaka pri povezavi s strežnikom.");
+      setError(t("auth.serverConnectionError"));
       setLoading(false);
     }
   };
@@ -66,7 +73,7 @@ export function LoginForm({ className, ...props }: ComponentProps<"div">) {
           <div className="h-1 w-full bg-primary" aria-hidden="true" />
           <CardHeader className="space-y-3 pb-2">
             <div className="flex items-center justify-between gap-2">
-              <BrandLogo subtitle="IT Portal" />
+              <BrandLogo subtitle={t("auth.portalSubtitle")} />
               <span className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                 <ShieldCheckIcon className="size-3 text-primary" />
                 AD / LDAPS
@@ -74,15 +81,13 @@ export function LoginForm({ className, ...props }: ComponentProps<"div">) {
             </div>
             <div className="space-y-1 pt-1">
               <CardTitle className="text-lg font-semibold tracking-tight">
-                Prijava v IT Dashboard
+                {t("auth.title")}
               </CardTitle>
-              <CardDescription>
-                Prijavite se s svojim domenskim (Active Directory) računom
-              </CardDescription>
+              <CardDescription>{t("auth.description")}</CardDescription>
             </div>
           </CardHeader>
           <CardContent>
-            <form action={handleSubmit}>
+            <form onSubmit={handleSubmit}>
               <FieldGroup>
                 <AnimatePresence initial={false}>
                   {error ? (
@@ -101,13 +106,15 @@ export function LoginForm({ className, ...props }: ComponentProps<"div">) {
                 </AnimatePresence>
                 <Field>
                   <FieldLabel htmlFor="username">
-                    Domensko uporabniško ime / Email
+                    {t("auth.usernameLabel")}
                   </FieldLabel>
                   <Input
                     id="username"
                     name="username"
                     type="text"
-                    placeholder="ime.priimek"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder={t("auth.usernamePlaceholder")}
                     autoComplete="username"
                     maxLength={256}
                     required
@@ -116,12 +123,17 @@ export function LoginForm({ className, ...props }: ComponentProps<"div">) {
                 </Field>
                 <Field>
                   <div className="flex items-center">
-                    <FieldLabel htmlFor="password">Domensko geslo</FieldLabel>
+                    <FieldLabel htmlFor="password">
+                      {t("auth.passwordLabel")}
+                    </FieldLabel>
                   </div>
                   <Input
                     id="password"
                     name="password"
                     type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={t("auth.passwordPlaceholder")}
                     autoComplete="current-password"
                     maxLength={256}
                     required
@@ -135,9 +147,7 @@ export function LoginForm({ className, ...props }: ComponentProps<"div">) {
                     disabled={loading}
                   >
                     <LockKeyholeIcon className="size-3.5" />
-                    {loading
-                      ? "Preverjanje z Active Directory..."
-                      : "Prijava"}
+                    {loading ? t("auth.submitPending") : t("auth.submitIdle")}
                   </Button>
                 </Field>
               </FieldGroup>

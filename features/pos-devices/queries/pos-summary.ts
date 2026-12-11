@@ -1,10 +1,13 @@
 import type { DonutSlice } from "@/components/charts/charts";
 import { allDevicesData } from "@/features/pos-devices/queries/valkire-device-queries";
 import { allUsersData } from "@/features/pos-users/queries/valkire-user-queries";
+import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/config";
+import { createTranslator } from "@/lib/i18n/translate";
 
 export interface MobilePosSummaryOptions {
   canViewDevices?: boolean;
   canViewUsers?: boolean;
+  locale?: Locale;
 }
 
 export interface MobilePosPremiseBucket {
@@ -30,6 +33,7 @@ export interface MobilePosSummary {
   distinctPremises: number;
   totalUsers: number;
   usersWithVat: number;
+  usersWithEmail: number;
   usersCompleteProfile: number;
   usersWithWebAccess: number;
   deviceStatusSlices: DonutSlice[];
@@ -37,6 +41,8 @@ export interface MobilePosSummary {
   premiseBreakdown: MobilePosPremiseBucket[];
   operatorBreakdown: MobilePosOperatorBucket[];
 }
+
+const UNASSIGNED_KEY = "__unassigned__";
 
 /**
  * Aggregated Mobile POS summary for `/mobilepos` and `/dashboard`.
@@ -49,6 +55,7 @@ export async function getMobilePosSummary(
 ): Promise<MobilePosSummary> {
   const canViewDevices = options.canViewDevices ?? true;
   const canViewUsers = options.canViewUsers ?? true;
+  const t = createTranslator(options.locale ?? DEFAULT_LOCALE);
 
   const [devices, users] = await Promise.all([
     canViewDevices ? allDevicesData() : Promise.resolve([]),
@@ -66,7 +73,7 @@ export async function getMobilePosSummary(
     const key =
       d.FiscBusinessPremiseID && String(d.FiscBusinessPremiseID).trim()
         ? String(d.FiscBusinessPremiseID).trim()
-        : "Unassigned";
+        : UNASSIGNED_KEY;
     const isOnline = Boolean(
       d.PosCurrentIPV4 && String(d.PosCurrentIPV4).trim().length > 0
     );
@@ -79,11 +86,17 @@ export async function getMobilePosSummary(
     premiseMap.set(key, prev);
   }
 
+  const distinctPremises = Math.max(
+    0,
+    premiseMap.size - (premiseMap.has(UNASSIGNED_KEY) ? 1 : 0)
+  );
+
   const premiseBreakdown: MobilePosPremiseBucket[] =
     premiseMap.size > 0
       ? Array.from(premiseMap.entries())
           .map(([premise, counts]) => ({
-            premise,
+            premise:
+              premise === UNASSIGNED_KEY ? t("mobilePos.unassigned") : premise,
             online: counts.online,
             offline: counts.offline,
             total: counts.online + counts.offline,
@@ -92,7 +105,7 @@ export async function getMobilePosSummary(
           .slice(0, 8)
       : [
           {
-            premise: "No units yet",
+            premise: t("mobilePos.noUnitsYet"),
             online: 0,
             offline: 0,
             total: 0,
@@ -102,6 +115,9 @@ export async function getMobilePosSummary(
   const totalUsers = users.length;
   const usersWithVat = users.filter((u) =>
     Boolean(u.VAT && String(u.VAT).trim().length > 0)
+  ).length;
+  const usersWithEmail = users.filter((u) =>
+    Boolean(u.Email && String(u.Email).trim().length > 0)
   ).length;
   const usersCompleteProfile = users.filter(
     (u) =>
@@ -116,29 +132,29 @@ export async function getMobilePosSummary(
 
   const deviceStatusSlices: DonutSlice[] = [
     {
-      label: "Online (Active IPv4)",
+      label: t("mobilePos.kpiWithIp"),
       value: onlineDevices,
       color: "var(--chart-2)",
     },
     {
-      label: "Fiscalization Offline",
+      label: t("mobilePos.withoutIp"),
       value: offlineDevices,
       color: "var(--chart-1)",
     },
   ];
 
   const deviceStatusBars = [
-    { status: "Online IPv4", count: onlineDevices },
-    { status: "Offline / Idle", count: offlineDevices },
+    { status: t("mobilePos.kpiWithIp"), count: onlineDevices },
+    { status: t("mobilePos.withoutIp"), count: offlineDevices },
   ];
 
   const operatorBreakdown: MobilePosOperatorBucket[] = [
-    { category: "Total Operators", count: totalUsers },
-    { category: "VAT Configured", count: usersWithVat },
-    { category: "Complete Profile", count: usersCompleteProfile },
+    { category: t("posUsers.kpiTotal"), count: totalUsers },
+    { category: t("mobilePos.withVat"), count: usersWithVat },
+    { category: t("posUsers.completeProfiles"), count: usersCompleteProfile },
     {
-      category: "Missing VAT",
-      count: Math.max(0, totalUsers - usersWithVat),
+      category: t("posUsers.partialProfiles"),
+      count: Math.max(0, totalUsers - usersCompleteProfile),
     },
   ];
 
@@ -148,9 +164,10 @@ export async function getMobilePosSummary(
     totalDevices,
     onlineDevices,
     offlineDevices,
-    distinctPremises: premiseMap.size,
+    distinctPremises,
     totalUsers,
     usersWithVat,
+    usersWithEmail,
     usersCompleteProfile,
     usersWithWebAccess,
     deviceStatusSlices,

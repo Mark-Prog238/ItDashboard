@@ -11,7 +11,7 @@ export const ALLOWED_STATUS_HOSTS = new Set<string>([
   "status.cloud.google.com",
 ]);
 
-const MAX_STATUS_RESPONSE_BYTES = 2 * 1024 * 1024;
+const MAX_STATUS_RESPONSE_BYTES = 8 * 1024 * 1024;
 const STATUS_TIMEOUT_MS = 6000;
 const MAX_REDIRECT_HOPS = 2;
 
@@ -85,11 +85,52 @@ export async function fetchAllowlistedText(rawUrl: string): Promise<string> {
       throw new Error(`HTTP ${response.status} from ${currentUrl.hostname}`);
     }
 
-    const text = await response.text();
-    if (Buffer.byteLength(text, "utf8") > MAX_STATUS_RESPONSE_BYTES) {
-      throw new Error("Upstream status payload exceeded 2 MB limit.");
+    const contentLengthHeader = response.headers.get("content-length");
+    if (contentLengthHeader) {
+      const declaredBytes = Number(contentLengthHeader);
+      if (
+        Number.isFinite(declaredBytes) &&
+        declaredBytes > MAX_STATUS_RESPONSE_BYTES
+      ) {
+        throw new Error("Upstream status payload exceeded 8 MB limit.");
+      }
     }
-    return text;
+
+    if (!response.body) {
+      const text = await response.text();
+      if (Buffer.byteLength(text, "utf8") > MAX_STATUS_RESPONSE_BYTES) {
+        throw new Error("Upstream status payload exceeded 8 MB limit.");
+      }
+      return text;
+    }
+
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        totalBytes += value.byteLength;
+        if (totalBytes > MAX_STATUS_RESPONSE_BYTES) {
+          await reader.cancel().catch(() => {});
+          throw new Error("Upstream status payload exceeded 8 MB limit.");
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    const merged = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return new TextDecoder("utf-8").decode(merged);
   }
 
   throw new Error("Failed to resolve upstream status response.");

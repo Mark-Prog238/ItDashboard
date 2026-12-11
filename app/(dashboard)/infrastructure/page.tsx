@@ -21,6 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { requireAuthorized } from "@/features/auth/functions/auth-ldap-helper";
 import { HypervCharts } from "@/features/hyperv/components/hyperv-charts";
 import { getHypervInventory } from "@/features/hyperv/queries/hyperv-queries";
+import { getServerT } from "@/lib/i18n/server";
 
 function InfrastructureOverviewSkeleton() {
   return (
@@ -40,17 +41,20 @@ function InfrastructureOverviewSkeleton() {
 }
 
 async function InfrastructureOverviewContent() {
-  const authResult = await requireAuthorized(
-    "HYPERV_VIEW",
-    "infrastructure_overview_view",
-    "hyperv_inventory"
-  );
+  const [authResult, t] = await Promise.all([
+    requireAuthorized(
+      "HYPERV_VIEW",
+      "infrastructure_overview_view",
+      "hyperv_inventory"
+    ),
+    getServerT(),
+  ]);
 
   if (!authResult.ok) {
     return (
       <UnauthorizedState
-        title="Access Restricted"
-        description="You do not have permission to view Infrastructure & Hyper-V dashboards."
+        title={t("common.accessRestricted")}
+        description={t("common.accessRestrictedDescription")}
       />
     );
   }
@@ -61,9 +65,9 @@ async function InfrastructureOverviewContent() {
     <MotionProvider>
       <div className="space-y-6">
         <PageHeader
-          eyebrow="Infrastructure"
-          title="Infrastructure & Virtualization Overview"
-          description="Real-time capacity, virtual machine distribution, and compute allocation across Butan Plin Hyper-V clusters."
+          eyebrow={t("infrastructure.eyebrow")}
+          title={t("infrastructure.overviewTitle")}
+          description={t("infrastructure.overviewDesc")}
           actions={
             <Link
               href="/infrastructure/hyperv"
@@ -73,7 +77,7 @@ async function InfrastructureOverviewContent() {
               })}
             >
               <ServerIcon className="size-4" />
-              Manage Hyper-V Inventory
+              {t("infrastructure.openInventoryBtn")}
             </Link>
           }
         />
@@ -82,36 +86,46 @@ async function InfrastructureOverviewContent() {
           <KpiGrid>
             <StaggerItem>
               <KpiCard
-                title="Hyper-V Hosts"
+                title={t("infrastructure.kpiHosts")}
                 value={data.summary.totalHosts}
-                description={`${data.summary.onlineHosts} online · ${data.summary.offlineHosts} offline`}
+                description={t("infrastructure.kpiHostsDesc", {
+                  online: data.summary.onlineHosts,
+                  total: data.summary.totalHosts,
+                })}
                 icon={<ServerIcon />}
                 tone="brand"
               />
             </StaggerItem>
             <StaggerItem>
               <KpiCard
-                title="Virtual Machines"
+                title={t("infrastructure.kpiVms")}
                 value={data.summary.totalVms}
-                description={`${data.summary.runningVms} running · ${data.summary.stoppedVms} stopped`}
+                description={t("infrastructure.kpiVmsDesc", {
+                  running: data.summary.runningVms,
+                  stopped: data.summary.stoppedVms,
+                })}
                 icon={<MonitorIcon />}
                 tone={data.summary.runningVms > 0 ? "success" : "default"}
               />
             </StaggerItem>
             <StaggerItem>
               <KpiCard
-                title="Allocated vCPUs"
+                title={t("infrastructure.kpiCpu")}
                 value={data.summary.allocatedVcpu}
-                description={`${data.summary.hostPhysicalCores} physical host cores`}
+                description={t("infrastructure.kpiCpuDesc", {
+                  cores: data.summary.hostPhysicalCores,
+                })}
                 icon={<CpuIcon />}
                 tone="default"
               />
             </StaggerItem>
             <StaggerItem>
               <KpiCard
-                title="Allocated Memory"
+                title={t("infrastructure.kpiRam")}
                 value={`${data.summary.allocatedRamGb} GB`}
-                description={`${data.summary.hostPhysicalRamGb} GB physical host RAM`}
+                description={t("infrastructure.kpiRamDesc", {
+                  totalGb: data.summary.hostPhysicalRamGb,
+                })}
                 icon={<HardDriveIcon />}
                 tone="default"
               />
@@ -131,12 +145,10 @@ async function InfrastructureOverviewContent() {
           <div className="flex flex-col justify-between gap-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:flex-row sm:items-center">
             <div className="space-y-1">
               <h2 className="text-sm font-semibold">
-                Hyper-V Hosts & Virtual Machines Directory
+                {t("infrastructure.directoryBannerTitle")}
               </h2>
               <p className="text-xs text-muted-foreground">
-                Search across hostnames, VM names, IPv4/IPv6 addresses, guest
-                operating systems, roles, and notes, or register new hosts and
-                virtual machines.
+                {t("infrastructure.directoryBannerDesc")}
               </p>
             </div>
             <Link
@@ -146,7 +158,7 @@ async function InfrastructureOverviewContent() {
                 size: "default",
               })}
             >
-              Open Full Inventory
+              {t("infrastructure.openInventoryBtn")}
               <ArrowRightIcon className="size-4" />
             </Link>
           </div>

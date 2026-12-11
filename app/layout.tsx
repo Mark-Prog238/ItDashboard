@@ -1,7 +1,10 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "next-themes";
 import { MotionProvider } from "@/components/motion/motion-primitives";
+import { LocaleHydrator, LocaleProvider } from "@/lib/i18n/client";
+import { getServerLocale } from "@/lib/i18n/server";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -22,10 +25,15 @@ export const metadata: Metadata = {
   },
 };
 
+async function ServerLocaleSync() {
+  const locale = await getServerLocale();
+  return <LocaleHydrator locale={locale} />;
+}
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="en"
+      lang="sl"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
@@ -36,7 +44,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           enableSystem
           disableTransitionOnChange
         >
-          <MotionProvider>{children}</MotionProvider>
+          <LocaleProvider>
+            <Suspense fallback={null}>
+              <ServerLocaleSync />
+            </Suspense>
+            <MotionProvider>{children}</MotionProvider>
+          </LocaleProvider>
         </ThemeProvider>
       </body>
     </html>

@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import { ArrowLeftIcon, FileQuestionIcon } from "lucide-react";
 import { BrandLogo } from "@/components/layout/brand-logo";
@@ -11,8 +13,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { useTranslations } from "@/lib/i18n/client";
 
 export default function NotFound() {
+  const t = useTranslations();
+
   return (
     <div className="flex min-h-svh w-full flex-col bg-background">
       <main className="flex flex-1 items-center justify-center p-4 md:p-8">
@@ -21,7 +26,7 @@ export default function NotFound() {
             <div className="h-1 w-full bg-primary" aria-hidden="true" />
             <CardHeader className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <BrandLogo subtitle="404 Not Found" />
+                <BrandLogo subtitle={t("errors.notFoundSubtitle")} />
                 <span className="rounded-md border border-border/70 bg-muted/60 px-2 py-0.5 font-mono text-xs font-medium tabular-nums text-muted-foreground">
                   HTTP 404
                 </span>
@@ -31,20 +36,18 @@ export default function NotFound() {
                   <FileQuestionIcon className="size-4" />
                 </div>
                 <CardTitle className="text-lg font-semibold tracking-tight">
-                  Page not found
+                  {t("errors.pageNotFoundTitle")}
                 </CardTitle>
               </div>
-              <CardDescription>
-                The requested dashboard route does not exist or has been moved.
-              </CardDescription>
+              <CardDescription>{t("errors.pageNotFoundDesc")}</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-wrap items-center gap-2">
               <Button render={<Link href="/dashboard" />} className="gap-1.5">
                 <ArrowLeftIcon className="size-4" />
-                Back to Dashboard
+                {t("common.backToDashboard")}
               </Button>
               <Button variant="outline" render={<Link href="/" />}>
-                Go to Sign In
+                {t("errors.goToSignIn")}
               </Button>
             </CardContent>
           </Card>

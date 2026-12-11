@@ -37,6 +37,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useTranslations } from "@/lib/i18n/client";
 import type {
   HypervHost,
   HypervHostStatus,
@@ -109,10 +110,12 @@ export function HypervInventoryView({
   canCreate,
   canEdit,
 }: HypervInventoryViewProps) {
+  const t = useTranslations();
   const [searchQuery, setSearchQuery] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState<string>("all");
   const [hostFilter, setHostFilter] = React.useState<string>("all");
 
+  const [dialogSession, setDialogSession] = React.useState(0);
   const [hostDialogOpen, setHostDialogOpen] = React.useState(false);
   const [selectedHost, setSelectedHost] = React.useState<HypervHost | null>(
     null
@@ -124,11 +127,35 @@ export function HypervInventoryView({
     null
   );
 
+  const effectiveHostFilter =
+    hostFilter !== "all" &&
+    data.hosts.some((h) => String(h.id) === hostFilter)
+      ? hostFilter
+      : "all";
+
   const needle = searchQuery.trim().toLowerCase();
+
+  const hostStatusLabels: Record<HypervHostStatus, string> = {
+    online: t("hyperv.hostStatuses.online"),
+    offline: t("hyperv.hostStatuses.offline"),
+    maintenance: t("hyperv.hostStatuses.maintenance"),
+    decommissioned: t("hyperv.hostStatuses.decommissioned"),
+  };
+
+  const vmStatusLabels: Record<HypervVmStatus, string> = {
+    running: t("hyperv.vmStatuses.running"),
+    stopped: t("hyperv.vmStatuses.stopped"),
+    paused: t("hyperv.vmStatuses.paused"),
+    maintenance: t("hyperv.vmStatuses.maintenance"),
+    decommissioned: t("hyperv.vmStatuses.decommissioned"),
+  };
 
   const filteredVms = React.useMemo(() => {
     return data.vms.filter((vm) => {
-      if (hostFilter !== "all" && String(vm.host_id) !== hostFilter) {
+      if (
+        effectiveHostFilter !== "all" &&
+        String(vm.host_id) !== effectiveHostFilter
+      ) {
         return false;
       }
       if (statusFilter !== "all" && vm.status !== statusFilter) {
@@ -136,11 +163,14 @@ export function HypervInventoryView({
       }
       return matchesVmQuery(vm, needle);
     });
-  }, [data.vms, hostFilter, statusFilter, needle]);
+  }, [data.vms, effectiveHostFilter, statusFilter, needle]);
 
   const filteredHosts = React.useMemo(() => {
     return data.hosts.filter((host) => {
-      if (hostFilter !== "all" && String(host.id) !== hostFilter) {
+      if (
+        effectiveHostFilter !== "all" &&
+        String(host.id) !== effectiveHostFilter
+      ) {
         return false;
       }
       if (!needle) return true;
@@ -150,27 +180,31 @@ export function HypervInventoryView({
       );
       return directMatch || childVmMatch;
     });
-  }, [data.hosts, data.vms, hostFilter, needle]);
+  }, [data.hosts, data.vms, effectiveHostFilter, needle]);
 
   const openAddHost = () => {
     setSelectedHost(null);
+    setDialogSession((s) => s + 1);
     setHostDialogOpen(true);
   };
 
   const openEditHost = (host: HypervHost) => {
     setSelectedHost(host);
+    setDialogSession((s) => s + 1);
     setHostDialogOpen(true);
   };
 
   const openAddVm = (forHostId?: number) => {
     setSelectedVm(null);
     setDefaultVmHostId(forHostId ?? null);
+    setDialogSession((s) => s + 1);
     setVmDialogOpen(true);
   };
 
   const openEditVm = (vm: HypervVm) => {
     setSelectedVm(vm);
     setDefaultVmHostId(vm.host_id);
+    setDialogSession((s) => s + 1);
     setVmDialogOpen(true);
   };
 
@@ -181,36 +215,42 @@ export function HypervInventoryView({
           <KpiGrid>
             <StaggerItem>
               <KpiCard
-                title="Hyper-V Hosts"
+                title={t("hyperv.kpiHosts")}
                 value={data.summary.totalHosts}
-                description={`${data.summary.onlineHosts} online · ${data.summary.maintenanceHosts} maintenance`}
+                description={t("hyperv.kpiHostsDesc", {
+                  online: data.summary.onlineHosts,
+                  maintenance: data.summary.maintenanceHosts,
+                })}
                 icon={<ServerIcon />}
                 tone="brand"
               />
             </StaggerItem>
             <StaggerItem>
               <KpiCard
-                title="Virtual Machines"
+                title={t("hyperv.kpiVms")}
                 value={data.summary.totalVms}
-                description={`${data.summary.runningVms} running · ${data.summary.stoppedVms} stopped`}
+                description={t("hyperv.kpiVmsDesc", {
+                  running: data.summary.runningVms,
+                  total: data.summary.totalVms,
+                })}
                 icon={<MonitorIcon />}
                 tone={data.summary.runningVms > 0 ? "success" : "default"}
               />
             </StaggerItem>
             <StaggerItem>
               <KpiCard
-                title="Allocated vCPUs"
+                title={t("hyperv.kpiVcpu")}
                 value={data.summary.allocatedVcpu}
-                description={`${data.summary.hostPhysicalCores} physical host cores`}
+                description={t("hyperv.kpiVcpuDesc")}
                 icon={<CpuIcon />}
                 tone="default"
               />
             </StaggerItem>
             <StaggerItem>
               <KpiCard
-                title="Allocated RAM"
+                title={t("hyperv.kpiRam")}
                 value={`${data.summary.allocatedRamGb} GB`}
-                description={`${data.summary.hostPhysicalRamGb} GB physical host RAM`}
+                description={t("hyperv.kpiRamDesc")}
                 icon={<HardDriveIcon />}
                 tone="default"
               />
@@ -235,27 +275,33 @@ export function HypervInventoryView({
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Unified search across VM name, host name, IP address, OS, role, status, or notes..."
-                  aria-label="Search Hyper-V hosts and virtual machines"
+                  placeholder={t("hyperv.searchPlaceholder")}
+                  aria-label={t("hyperv.searchAria")}
                   className="pl-8"
                 />
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 <Select
-                  value={hostFilter}
+                  value={effectiveHostFilter}
                   onValueChange={(val) => setHostFilter(val ?? "all")}
                 >
-                  <SelectTrigger aria-label="Filter by host" className="w-44">
+                  <SelectTrigger
+                    aria-label={t("hyperv.filterAllHosts")}
+                    className="w-44"
+                  >
                     <SelectValue>
-                      {hostFilter === "all"
-                        ? "All Hyper-V Hosts"
-                        : data.hosts.find((h) => String(h.id) === hostFilter)
-                            ?.hostname ?? "Selected Host"}
+                      {effectiveHostFilter === "all"
+                        ? t("hyperv.filterAllHosts")
+                        : data.hosts.find(
+                            (h) => String(h.id) === effectiveHostFilter
+                          )?.hostname ?? t("hyperv.filterAllHosts")}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All Hyper-V Hosts</SelectItem>
+                    <SelectItem value="all">
+                      {t("hyperv.filterAllHosts")}
+                    </SelectItem>
                     {data.hosts.map((h) => (
                       <SelectItem key={h.id} value={String(h.id)}>
                         {h.hostname}
@@ -269,24 +315,34 @@ export function HypervInventoryView({
                   onValueChange={(val) => setStatusFilter(val ?? "all")}
                 >
                   <SelectTrigger
-                    aria-label="Filter by VM status"
-                    className="w-40"
+                    aria-label={t("hyperv.filterAllVmStatuses")}
+                    className="w-44"
                   >
                     <SelectValue>
                       {statusFilter === "all"
-                        ? "All VM States"
-                        : statusFilter.charAt(0).toUpperCase() +
-                          statusFilter.slice(1)}
+                        ? t("hyperv.filterAllVmStatuses")
+                        : (vmStatusLabels[statusFilter as HypervVmStatus] ??
+                          statusFilter)}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All VM States</SelectItem>
-                    <SelectItem value="running">Running</SelectItem>
-                    <SelectItem value="stopped">Stopped</SelectItem>
-                    <SelectItem value="paused">Paused</SelectItem>
-                    <SelectItem value="maintenance">Maintenance</SelectItem>
+                    <SelectItem value="all">
+                      {t("hyperv.filterAllVmStatuses")}
+                    </SelectItem>
+                    <SelectItem value="running">
+                      {vmStatusLabels.running}
+                    </SelectItem>
+                    <SelectItem value="stopped">
+                      {vmStatusLabels.stopped}
+                    </SelectItem>
+                    <SelectItem value="paused">
+                      {vmStatusLabels.paused}
+                    </SelectItem>
+                    <SelectItem value="maintenance">
+                      {vmStatusLabels.maintenance}
+                    </SelectItem>
                     <SelectItem value="decommissioned">
-                      Decommissioned
+                      {vmStatusLabels.decommissioned}
                     </SelectItem>
                   </SelectContent>
                 </Select>
@@ -299,7 +355,7 @@ export function HypervInventoryView({
                       onClick={openAddHost}
                     >
                       <PlusIcon className="size-4" />
-                      Add Host
+                      {t("hyperv.addHostBtn")}
                     </Button>
                     <Button
                       type="button"
@@ -308,7 +364,7 @@ export function HypervInventoryView({
                       onClick={() => openAddVm()}
                     >
                       <PlusIcon className="size-4" />
-                      Add VM
+                      {t("hyperv.addVmBtn")}
                     </Button>
                   </>
                 ) : null}
@@ -318,21 +374,19 @@ export function HypervInventoryView({
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold">
-                  Hyper-V Physical Hosts ({filteredHosts.length})
+                  {t("hyperv.hostsSectionTitle", {
+                    count: filteredHosts.length,
+                  })}
                 </h2>
               </div>
 
               {filteredHosts.length === 0 ? (
                 <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed py-8 text-center">
                   <p className="text-sm font-medium">
-                    {data.hosts.length === 0
-                      ? "No Hyper-V hosts registered in inventory yet."
-                      : "No Hyper-V hosts match the current search filter."}
+                    {t("hyperv.hostsEmptyTitle")}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {canCreate && data.hosts.length === 0
-                      ? "Click 'Add Host' to register your first physical Hyper-V hypervisor server."
-                      : "Adjust your search query or host filter above."}
+                    {t("hyperv.hostsEmptyDesc")}
                   </p>
                   {canCreate && data.hosts.length === 0 ? (
                     <Button
@@ -342,7 +396,7 @@ export function HypervInventoryView({
                       className="mt-1"
                     >
                       <PlusIcon className="size-3.5" />
-                      Add First Hyper-V Host
+                      {t("hyperv.addFirstHostBtn")}
                     </Button>
                   ) : null}
                 </div>
@@ -382,7 +436,7 @@ export function HypervInventoryView({
                                   </h3>
                                 </div>
                                 <p className="font-mono text-xs text-muted-foreground tabular-nums">
-                                  {host.ip_address ?? "No IP assigned"}
+                                  {host.ip_address ?? t("hyperv.noIpAssigned")}
                                   {host.cluster_name
                                     ? ` · ${host.cluster_name}`
                                     : ""}
@@ -391,18 +445,18 @@ export function HypervInventoryView({
 
                               <span
                                 className={cn(
-                                  "inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-xs font-medium capitalize",
+                                  "inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-xs font-medium",
                                   HOST_STATUS_BADGES[host.status]
                                 )}
                               >
-                                {host.status}
+                                {hostStatusLabels[host.status]}
                               </span>
                             </div>
 
                             <div className="grid grid-cols-3 gap-2 rounded-lg bg-muted/50 p-2 text-xs tabular-nums">
                               <div>
                                 <span className="block text-[11px] text-muted-foreground">
-                                  VMs
+                                  VM
                                 </span>
                                 <span className="font-semibold">
                                   {hostVms.length}
@@ -410,7 +464,7 @@ export function HypervInventoryView({
                               </div>
                               <div>
                                 <span className="block text-[11px] text-muted-foreground">
-                                  vCPU / Cores
+                                  vCPU / {t("hyperv.coresLabel")}
                                 </span>
                                 <span className="font-semibold">
                                   {hostVcpu} / {host.cpu_cores ?? "—"}
@@ -418,7 +472,7 @@ export function HypervInventoryView({
                               </div>
                               <div>
                                 <span className="block text-[11px] text-muted-foreground">
-                                  RAM (GB)
+                                  {t("hyperv.ramLabel")} (GB)
                                 </span>
                                 <span className="font-semibold">
                                   {hostRam} / {host.ram_gb ?? "—"}
@@ -450,7 +504,7 @@ export function HypervInventoryView({
                                 onClick={() => openAddVm(host.id)}
                               >
                                 <PlusIcon className="size-3" />
-                                Add VM
+                                {t("hyperv.addVmBtn")}
                               </Button>
                             ) : null}
                             {canEdit ? (
@@ -459,10 +513,10 @@ export function HypervInventoryView({
                                 variant="outline"
                                 size="xs"
                                 onClick={() => openEditHost(host)}
-                                aria-label={`Edit host ${host.hostname}`}
+                                aria-label={`${t("hyperv.editHostBtn")} ${host.hostname}`}
                               >
                                 <PencilIcon className="size-3" />
-                                Edit Host
+                                {t("hyperv.editHostBtn")}
                               </Button>
                             ) : null}
                           </div>
@@ -477,36 +531,36 @@ export function HypervInventoryView({
             <div className="space-y-3 border-t pt-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold">
-                  Virtual Machines ({filteredVms.length})
+                  {t("hyperv.vmsSectionTitle", { count: filteredVms.length })}
                 </h2>
               </div>
 
               {filteredVms.length === 0 ? (
                 <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed py-10 text-center">
                   <p className="text-sm font-medium">
-                    {data.vms.length === 0
-                      ? "No virtual machines registered yet."
-                      : "No virtual machines match the current search and status filters."}
+                    {t("hyperv.vmsEmptyTitle")}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {data.hosts.length > 0 && canCreate
-                      ? "Use 'Add VM' to register virtual machines on your Hyper-V hosts."
-                      : "Try clearing the search query or selecting All VM States."}
+                    {t("hyperv.vmsEmptyDesc")}
                   </p>
                 </div>
               ) : (
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>VM Name</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Parent Host</TableHead>
-                      <TableHead>IP Address</TableHead>
-                      <TableHead>Guest OS & Role</TableHead>
-                      <TableHead className="text-right">Specs</TableHead>
-                      <TableHead>Notes</TableHead>
+                      <TableHead>{t("hyperv.colVmName")}</TableHead>
+                      <TableHead>{t("hyperv.colStatus")}</TableHead>
+                      <TableHead>{t("hyperv.colHost")}</TableHead>
+                      <TableHead>{t("hyperv.colIp")}</TableHead>
+                      <TableHead>{t("hyperv.colOs")}</TableHead>
+                      <TableHead className="text-right">
+                        {t("hyperv.colSpecs")}
+                      </TableHead>
+                      <TableHead>{t("hyperv.colNotes")}</TableHead>
                       {canEdit ? (
-                        <TableHead className="text-right">Actions</TableHead>
+                        <TableHead className="text-right">
+                          {t("common.actions")}
+                        </TableHead>
                       ) : null}
                     </TableRow>
                   </TableHeader>
@@ -517,18 +571,18 @@ export function HypervInventoryView({
                           {vm.vm_name}
                           {vm.generation ? (
                             <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground tabular-nums">
-                              Gen {vm.generation}
+                              {t("hyperv.genBadge", { gen: vm.generation })}
                             </span>
                           ) : null}
                         </TableCell>
                         <TableCell>
                           <span
                             className={cn(
-                              "inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium capitalize",
+                              "inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium",
                               VM_STATUS_BADGES[vm.status]
                             )}
                           >
-                            {vm.status}
+                            {vmStatusLabels[vm.status]}
                           </span>
                         </TableCell>
                         <TableCell>
@@ -572,10 +626,10 @@ export function HypervInventoryView({
                               variant="ghost"
                               size="xs"
                               onClick={() => openEditVm(vm)}
-                              aria-label={`Edit virtual machine ${vm.vm_name}`}
+                              aria-label={`${t("common.edit")} ${vm.vm_name}`}
                             >
                               <PencilIcon className="size-3.5" />
-                              Edit
+                              {t("common.edit")}
                             </Button>
                           </TableCell>
                         ) : null}
@@ -589,24 +643,20 @@ export function HypervInventoryView({
         </FadeIn>
 
         <HypervHostDialog
-          key={selectedHost ? `edit-host-${selectedHost.id}` : "create-host"}
           open={hostDialogOpen}
           onOpenChange={setHostDialogOpen}
           host={selectedHost}
+          sessionKey={dialogSession}
           canEdit={canEdit}
         />
 
         <HypervVmDialog
-          key={
-            selectedVm
-              ? `edit-vm-${selectedVm.id}`
-              : `create-vm-${defaultVmHostId ?? "any"}`
-          }
           open={vmDialogOpen}
           onOpenChange={setVmDialogOpen}
           vm={selectedVm}
           hosts={data.hosts}
           defaultHostId={defaultVmHostId}
+          sessionKey={dialogSession}
           canEdit={canEdit}
         />
       </div>

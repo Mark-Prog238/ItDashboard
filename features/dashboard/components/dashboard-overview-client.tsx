@@ -31,6 +31,7 @@ import {
 } from "@/components/motion/motion-primitives";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
+import { useLocale, useTranslations } from "@/lib/i18n/client";
 import type { DashboardOverviewData } from "../types";
 
 export function DashboardOverviewClient({
@@ -38,6 +39,8 @@ export function DashboardOverviewClient({
 }: {
   data: DashboardOverviewData;
 }) {
+  const { intlLocale } = useLocale();
+  const t = useTranslations();
   const {
     userName,
     userEmail,
@@ -69,11 +72,11 @@ export function DashboardOverviewClient({
     if (permissions.canViewPosDevices && posDevices) {
       items.push({
         id: "pos-devices",
-        title: "POS Units",
-        category: "Mobile POS",
-        description: "Terminal fleet heartbeat, IP status, and VNC diagnostics.",
+        title: t("dashboard.modules.posDevicesTitle"),
+        category: t("nav.categories.mobile-pos"),
+        description: t("dashboard.modules.posDevicesDesc"),
         href: "/mobilepos/devices",
-        metricLabel: "Online / Total",
+        metricLabel: t("dashboard.domains.posUnits"),
         metricValue: `${posDevices.online} / ${posDevices.total}`,
         icon: <Terminal className="size-4" />,
       });
@@ -81,11 +84,11 @@ export function DashboardOverviewClient({
     if (permissions.canViewPosUsers && posUsers) {
       items.push({
         id: "pos-users",
-        title: "POS Operators",
-        category: "Mobile POS",
-        description: "Registered field operators, credentials, and VAT records.",
+        title: t("dashboard.modules.posUsersTitle"),
+        category: t("nav.categories.mobile-pos"),
+        description: t("dashboard.modules.posUsersDesc"),
         href: "/mobilepos/users",
-        metricLabel: "Operators",
+        metricLabel: t("dashboard.domains.operators"),
         metricValue: String(posUsers.total),
         icon: <Users className="size-4" />,
       });
@@ -93,11 +96,11 @@ export function DashboardOverviewClient({
     if (permissions.canViewHyperv && hyperv) {
       items.push({
         id: "hyperv",
-        title: "Hyper-V Inventory",
-        category: "Infrastructure",
-        description: "Physical Hyper-V hosts, virtual machines, and vCPU/RAM allocation.",
+        title: t("dashboard.modules.hypervTitle"),
+        category: t("nav.categories.infrastructure"),
+        description: t("dashboard.modules.hypervDesc"),
         href: "/infrastructure/hyperv",
-        metricLabel: "Hosts / VMs",
+        metricLabel: `${t("hyperv.kpiHosts")} / ${t("hyperv.kpiVms")}`,
         metricValue: `${hyperv.totalHosts} / ${hyperv.totalVms}`,
         icon: <Server className="size-4" />,
       });
@@ -105,11 +108,11 @@ export function DashboardOverviewClient({
     if (permissions.canViewPrimopredaja) {
       items.push({
         id: "primopredaja",
-        title: "Primopredaja",
-        category: "Operations",
-        description: "Generate official DOCX and PDF equipment handover records.",
+        title: t("dashboard.modules.primopredajaTitle"),
+        category: t("nav.categories.operations"),
+        description: t("dashboard.modules.primopredajaDesc"),
         href: "/primopredaja",
-        metricLabel: "Templates",
+        metricLabel: t("common.actions"),
         metricValue: "DOCX & PDF",
         icon: <FileText className="size-4" />,
       });
@@ -117,11 +120,11 @@ export function DashboardOverviewClient({
     if (permissions.canViewAdvisories && advisories) {
       items.push({
         id: "advisories",
-        title: "Security Advisories",
-        category: "Security",
-        description: "Ubuntu USN notices, CISA KEV exploited CVEs, and NVD feeds.",
+        title: t("dashboard.modules.advisoriesTitle"),
+        category: t("nav.categories.security-status"),
+        description: t("dashboard.modules.advisoriesDesc"),
         href: "/security/advisories",
-        metricLabel: "Critical / KEV",
+        metricLabel: `${t("advisories.severities.Critical")} / KEV`,
         metricValue: `${advisories.critical} / ${advisories.kevCount}`,
         icon: <ShieldAlert className="size-4" />,
       });
@@ -129,11 +132,11 @@ export function DashboardOverviewClient({
     if (permissions.canViewServiceStatus && serviceStatus) {
       items.push({
         id: "status",
-        title: "Services Status",
-        category: "Security & Status",
-        description: "Live Microsoft 365, Azure, Cloudflare, GitHub, and Cloud status.",
+        title: t("dashboard.modules.statusTitle"),
+        category: t("nav.categories.security-status"),
+        description: t("dashboard.modules.statusDesc"),
         href: "/status",
-        metricLabel: "Operational",
+        metricLabel: t("status.healthLabels.operational"),
         metricValue: `${serviceStatus.operational} / ${serviceStatus.total}`,
         icon: <Activity className="size-4" />,
       });
@@ -141,11 +144,11 @@ export function DashboardOverviewClient({
     if (permissions.canViewAdminLogs && audit) {
       items.push({
         id: "admin-logs",
-        title: "Audit Logs & Maintenance",
-        category: "Administration",
-        description: "System audit trail, cache cleanup, log archiving, and backups.",
+        title: t("dashboard.modules.adminLogsTitle"),
+        category: t("nav.categories.administration"),
+        description: t("dashboard.modules.adminLogsDesc"),
         href: "/admin/logs",
-        metricLabel: "Recorded Events",
+        metricLabel: t("admin.kpiAuditTotal"),
         metricValue: String(audit.total),
         icon: <ClipboardList className="size-4" />,
       });
@@ -153,6 +156,7 @@ export function DashboardOverviewClient({
 
     return items;
   }, [
+    t,
     permissions,
     posDevices,
     posUsers,
@@ -167,48 +171,53 @@ export function DashboardOverviewClient({
     const rows: { domain: string; active: number; attention: number }[] = [];
     if (permissions.canViewPosDevices && posDevices) {
       rows.push({
-        domain: "POS Units",
+        domain: t("dashboard.domains.posUnits"),
         active: posDevices.online,
         attention: posDevices.offline,
       });
     }
     if (permissions.canViewPosUsers && posUsers) {
       rows.push({
-        domain: "Operators",
+        domain: t("dashboard.domains.operators"),
         active: posUsers.withVat,
         attention: posUsers.withoutVat,
       });
     }
     if (permissions.canViewHyperv && hyperv) {
       rows.push({
-        domain: "Hyper-V VMs",
+        domain: t("dashboard.domains.hypervVms"),
         active: hyperv.runningVms,
         attention: hyperv.stoppedVms,
       });
     }
     if (permissions.canViewServiceStatus && serviceStatus) {
       rows.push({
-        domain: "Services",
+        domain: t("dashboard.domains.services"),
         active: serviceStatus.operational,
-        attention: serviceStatus.degraded + serviceStatus.outage,
+        attention:
+          serviceStatus.degraded +
+          serviceStatus.outage +
+          serviceStatus.unknown +
+          serviceStatus.maintenance,
       });
     }
     if (permissions.canViewAdvisories && advisories) {
       rows.push({
-        domain: "Advisories",
+        domain: t("dashboard.domains.advisories"),
         active: advisories.low + advisories.medium,
         attention: advisories.critical + advisories.high,
       });
     }
     if (rows.length === 0) {
       rows.push({
-        domain: "Account",
+        domain: t("dashboard.domains.account"),
         active: 1,
         attention: 0,
       });
     }
     return rows;
   }, [
+    t,
     permissions,
     posDevices,
     posUsers,
@@ -217,25 +226,81 @@ export function DashboardOverviewClient({
     advisories,
   ]);
 
+  const sortedServices = React.useMemo(() => {
+    if (!serviceStatus) return [];
+    const rank: Record<string, number> = {
+      outage: 0,
+      degraded: 1,
+      unknown: 2,
+      maintenance: 3,
+      operational: 4,
+    };
+    return [...serviceStatus.services].sort(
+      (a, b) => (rank[a.health] ?? 9) - (rank[b.health] ?? 9)
+    );
+  }, [serviceStatus]);
+
+  const localizedHypervByStatus = React.useMemo(() => {
+    if (!hyperv) return [];
+    const labelMap: Record<string, string> = {
+      running: t("hyperv.vmStatuses.running"),
+      stopped: t("hyperv.vmStatuses.stopped"),
+      paused: t("hyperv.vmStatuses.paused"),
+      maintenance: t("hyperv.vmStatuses.maintenance"),
+      decommissioned: t("hyperv.vmStatuses.decommissioned"),
+    };
+    return hyperv.byStatus.map((row) => ({
+      status: labelMap[row.status] ?? row.status,
+      count: row.count,
+    }));
+  }, [hyperv, t]);
+
+  const localizedAuditByStatus = React.useMemo(() => {
+    if (!audit) return [];
+    const labelMap: Record<string, string> = {
+      success: t("auditLogs.statuses.success"),
+      denied: t("auditLogs.statuses.denied"),
+      failure: t("auditLogs.statuses.failure"),
+      error: t("auditLogs.statuses.error"),
+    };
+    return audit.byStatus.map((row) => ({
+      status: labelMap[row.status] ?? row.status,
+      count: row.count,
+    }));
+  }, [audit, t]);
+
+  const authDescription =
+    authorizedModules.length > 0
+      ? t("dashboard.authSubtitle", {
+          email: userEmail || "—",
+          modules: authorizedModules.length,
+          groups: userGroupsCount,
+        })
+      : t("dashboard.noGroupsDesc");
+
+  const serviceAttentionCount = serviceStatus
+    ? serviceStatus.degraded + serviceStatus.outage + serviceStatus.unknown
+    : 0;
+
   return (
     <div className="flex-1 w-full space-y-6 p-4 md:p-6">
       <FadeIn>
         <PageHeader
-          eyebrow="Butan Plin IT Operations"
-          title={`Welcome back, ${userName}`}
-          description={`Signed in as ${userEmail} · ${authorizedModules.length} authorized module${authorizedModules.length === 1 ? "" : "s"} active across ${userGroupsCount} AD group${userGroupsCount === 1 ? "" : "s"}.`}
+          eyebrow={t("dashboard.eyebrow")}
+          title={t("dashboard.title", { name: userName })}
+          description={authDescription}
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <div
                 role="tablist"
-                aria-label="Dashboard view filter"
+                aria-label={t("dashboard.eyebrow")}
                 className="inline-flex items-center rounded-lg border bg-muted/50 p-0.5 text-xs"
               >
                 {(
                   [
-                    { id: "all", label: "All Domains" },
-                    { id: "operations", label: "Operations & Infra" },
-                    { id: "security", label: "Security & Admin" },
+                    { id: "all", label: t("dashboard.tabAll") },
+                    { id: "operations", label: t("dashboard.tabOps") },
+                    { id: "security", label: t("dashboard.tabSecurity") },
                   ] as const
                 ).map((tab) => {
                   const isActive = activeTab === tab.id;
@@ -270,7 +335,7 @@ export function DashboardOverviewClient({
                 className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
               >
                 <Settings className="size-3.5" />
-                Customize Navbar
+                {t("dashboard.customizeNavbar")}
               </Link>
             </div>
           }
@@ -290,14 +355,20 @@ export function DashboardOverviewClient({
               style={{ backgroundColor: "#df2b2a" }}
             />
             <span className="font-medium">
-              Role-Scoped Operations Overview
+              {t("dashboard.roleScopedTitle")}
             </span>
             <span className="hidden text-xs text-muted-foreground sm:inline">
-              Only metrics and telemetry for your Active Directory permissions are queried and displayed.
+              {t("dashboard.roleScopedDesc")}
             </span>
           </div>
           <span className="font-mono text-xs text-muted-foreground tabular-nums">
-            Synced {new Date(data.generatedAt).toLocaleTimeString("sl-SI", { hour: "2-digit", minute: "2-digit" })}
+            {t("dashboard.syncedAt", {
+              time: new Date(data.generatedAt).toLocaleTimeString(intlLocale, {
+                timeZone: "Europe/Ljubljana",
+                hour: "2-digit",
+                minute: "2-digit",
+              }),
+            })}
           </span>
         </div>
       </FadeIn>
@@ -307,9 +378,12 @@ export function DashboardOverviewClient({
         {permissions.canViewPosDevices && posDevices ? (
           <StaggerItem>
             <KpiCard
-              title="POS Units Online"
+              title={t("dashboard.kpiPosTitle")}
               value={`${posDevices.online} / ${posDevices.total}`}
-              description={`${posDevices.offline} pending fiscalization sync`}
+              description={t("dashboard.kpiPosDesc", {
+                active: posDevices.online,
+                premises: posDevices.distinctPremises,
+              })}
               icon={<Smartphone />}
               tone={posDevices.offline > 0 ? "warning" : "success"}
             />
@@ -319,9 +393,12 @@ export function DashboardOverviewClient({
         {permissions.canViewPosUsers && posUsers ? (
           <StaggerItem>
             <KpiCard
-              title="POS Operators"
+              title={t("dashboard.kpiOperatorsTitle")}
               value={posUsers.total}
-              description={`${posUsers.withVat} with configured VAT ID`}
+              description={t("dashboard.kpiOperatorsDesc", {
+                withVat: posUsers.withVat,
+                withEmail: posUsers.withEmail,
+              })}
               icon={<Users />}
               tone="brand"
             />
@@ -331,9 +408,13 @@ export function DashboardOverviewClient({
         {permissions.canViewHyperv && hyperv ? (
           <StaggerItem>
             <KpiCard
-              title="Hyper-V Virtual Fleet"
+              title={t("dashboard.kpiHypervTitle")}
               value={`${hyperv.runningVms} / ${hyperv.totalVms}`}
-              description={`Across ${hyperv.totalHosts} host${hyperv.totalHosts === 1 ? "" : "s"} · ${hyperv.allocatedVcpu} vCPU / ${hyperv.allocatedRamGb} GB RAM`}
+              description={t("dashboard.kpiHypervDesc", {
+                hosts: hyperv.totalHosts,
+                vcpu: hyperv.allocatedVcpu,
+                ram: hyperv.allocatedRamGb,
+              })}
               icon={<Server />}
               tone="default"
             />
@@ -343,9 +424,12 @@ export function DashboardOverviewClient({
         {permissions.canViewAdvisories && advisories ? (
           <StaggerItem>
             <KpiCard
-              title="Critical & High Advisories"
+              title={t("dashboard.kpiAdvisoriesTitle")}
               value={advisories.critical + advisories.high}
-              description={`${advisories.kevCount} CISA KEV actively exploited · ${advisories.ubuntuCount} Ubuntu USN`}
+              description={t("dashboard.kpiAdvisoriesDesc", {
+                critical: advisories.critical,
+                kev: advisories.kevCount,
+              })}
               icon={<AlertTriangle />}
               tone={advisories.critical > 0 ? "danger" : "warning"}
             />
@@ -355,15 +439,24 @@ export function DashboardOverviewClient({
         {permissions.canViewServiceStatus && serviceStatus ? (
           <StaggerItem>
             <KpiCard
-              title="Monitored Cloud Services"
+              title={t("dashboard.kpiServicesTitle")}
               value={`${serviceStatus.operational} / ${serviceStatus.total}`}
               description={
-                serviceStatus.activeIncidents > 0
-                  ? `${serviceStatus.activeIncidents} active upstream incident(s)`
-                  : "All monitored feeds operational"
+                serviceAttentionCount > 0 || serviceStatus.activeIncidents > 0
+                  ? t("dashboard.kpiServicesAttention", {
+                      count: serviceAttentionCount,
+                      incidents: serviceStatus.activeIncidents,
+                    })
+                  : t("dashboard.kpiServicesOk")
               }
               icon={<CheckCircle2 />}
-              tone={serviceStatus.activeIncidents > 0 ? "warning" : "success"}
+              tone={
+                serviceStatus.outage > 0
+                  ? "danger"
+                  : serviceAttentionCount > 0 || serviceStatus.activeIncidents > 0
+                    ? "warning"
+                    : "success"
+              }
             />
           </StaggerItem>
         ) : null}
@@ -371,9 +464,13 @@ export function DashboardOverviewClient({
         {permissions.canViewAdminLogs && audit ? (
           <StaggerItem>
             <KpiCard
-              title="Audit Trail Events"
+              title={t("dashboard.kpiAuditTitle")}
               value={audit.total}
-              description={`${audit.recentSuccess} success · ${audit.recentDenied} denied · ${audit.recentFailureOrError} errors`}
+              description={t("dashboard.kpiAuditDesc", {
+                success: audit.recentSuccess,
+                denied: audit.recentDenied,
+                failure: audit.recentFailureOrError,
+              })}
               icon={<Shield />}
               tone={audit.recentDenied > 0 ? "warning" : "default"}
             />
@@ -383,9 +480,9 @@ export function DashboardOverviewClient({
         {authorizedModules.length === 0 ? (
           <StaggerItem className="sm:col-span-2 xl:col-span-4">
             <KpiCard
-              title="Active Session"
+              title={t("dashboard.kpiSessionTitle")}
               value={userName}
-              description="No domain AD groups are assigned to your account yet. Contact Butan Plin IT Administration to request module access, or customize your personal links in Navbar Settings."
+              description={t("dashboard.noGroupsDesc")}
               icon={<Layers />}
               tone="brand"
             />
@@ -405,15 +502,23 @@ export function DashboardOverviewClient({
         >
           {/* Chart 1: Cross-Domain Health Bar Chart (Always present so svg.recharts-surface is guaranteed) */}
           <ChartCard
-            title="Authorized Domain Health Summary"
-            description="Healthy / active resources vs items requiring attention across your authorized modules"
+            title={t("dashboard.chartCrossDomainTitle")}
+            description={t("dashboard.chartCrossDomainDesc")}
           >
             <ChartBar
               data={crossDomainChartData}
               categoryKey="domain"
               series={[
-                { key: "active", label: "Operational / Active", color: "var(--chart-2)" },
-                { key: "attention", label: "Offline / Attention", color: "var(--chart-1)" },
+                {
+                  key: "active",
+                  label: t("dashboard.chartHealthySeries"),
+                  color: "var(--chart-2)",
+                },
+                {
+                  key: "attention",
+                  label: t("dashboard.chartAttentionSeries"),
+                  color: "var(--chart-1)",
+                },
               ]}
               height={240}
             />
@@ -422,14 +527,14 @@ export function DashboardOverviewClient({
           {/* Chart 2: Mobile POS Units by Premise + Online Donut */}
           {permissions.canViewPosDevices && posDevices && activeTab !== "security" ? (
             <ChartCard
-              title="Mobile POS Units by Business Premise"
-              description="Online vs fiscalization-offline terminals per premise"
+              title={t("dashboard.chartPosByPremiseTitle")}
+              description={t("dashboard.chartPosByPremiseDesc")}
               action={
                 <Link
                   href="/mobilepos"
                   className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                 >
-                  POS Dashboard <ArrowUpRight className="size-3.5" />
+                  {t("dashboard.viewDetails")} <ArrowUpRight className="size-3.5" />
                 </Link>
               }
             >
@@ -437,12 +542,18 @@ export function DashboardOverviewClient({
                 data={
                   posDevices.byPremise.length > 0
                     ? posDevices.byPremise
-                    : [{ premise: "All Units", online: posDevices.online, offline: posDevices.offline }]
+                    : [
+                        {
+                          premise: t("common.all"),
+                          online: posDevices.online,
+                          offline: posDevices.offline,
+                        },
+                      ]
                 }
                 categoryKey="premise"
                 series={[
-                  { key: "online", label: "Online", color: "var(--chart-2)" },
-                  { key: "offline", label: "Offline", color: "var(--chart-1)" },
+                  { key: "online", label: t("mobilePos.kpiWithIp"), color: "var(--chart-2)" },
+                  { key: "offline", label: t("mobilePos.withoutIp"), color: "var(--chart-1)" },
                 ]}
                 stacked
                 height={240}
@@ -452,23 +563,23 @@ export function DashboardOverviewClient({
 
           {permissions.canViewPosDevices && posDevices && activeTab !== "security" ? (
             <ChartCard
-              title="POS Fleet Availability Ratio"
-              description="Live IP heartbeat vs offline fiscalization terminals"
+              title={t("mobilePos.chartActivityTitle")}
+              description={t("mobilePos.chartActivityDesc")}
               action={
                 <Link
                   href="/mobilepos/devices"
                   className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                 >
-                  POS Units <ArrowUpRight className="size-3.5" />
+                  {t("dashboard.viewDetails")} <ArrowUpRight className="size-3.5" />
                 </Link>
               }
             >
               <ChartDonut
                 data={[
-                  { label: "Online", value: posDevices.online, color: "var(--chart-2)" },
-                  { label: "Offline", value: posDevices.offline, color: "var(--chart-1)" },
+                  { label: t("mobilePos.kpiWithIp"), value: posDevices.online, color: "var(--chart-2)" },
+                  { label: t("mobilePos.withoutIp"), value: posDevices.offline, color: "var(--chart-1)" },
                 ]}
-                centerLabel="terminals"
+                centerLabel={t("mobilePos.unitsCount")}
                 height={240}
               />
             </ChartCard>
@@ -477,26 +588,26 @@ export function DashboardOverviewClient({
           {/* Chart 3: Security Advisories Severity */}
           {permissions.canViewAdvisories && advisories && activeTab !== "operations" ? (
             <ChartCard
-              title="Security Advisories by Severity"
-              description="Distribution across Ubuntu USN, CISA KEV, and NVD feeds"
+              title={t("dashboard.chartAdvisoriesTitle")}
+              description={t("dashboard.chartAdvisoriesDesc")}
               action={
                 <Link
                   href="/security"
                   className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                 >
-                  Security Dashboard <ArrowUpRight className="size-3.5" />
+                  {t("dashboard.viewDetails")} <ArrowUpRight className="size-3.5" />
                 </Link>
               }
             >
               <ChartBar
                 data={[
-                  { severity: "Critical", count: advisories.critical },
-                  { severity: "High", count: advisories.high },
-                  { severity: "Medium", count: advisories.medium },
-                  { severity: "Low", count: advisories.low },
+                  { severity: t("advisories.severities.Critical"), count: advisories.critical },
+                  { severity: t("advisories.severities.High"), count: advisories.high },
+                  { severity: t("advisories.severities.Medium"), count: advisories.medium },
+                  { severity: t("advisories.severities.Low"), count: advisories.low },
                 ]}
                 categoryKey="severity"
-                series={[{ key: "count", label: "Advisories", color: "var(--chart-1)" }]}
+                series={[{ key: "count", label: t("dashboard.domains.advisories"), color: "var(--chart-1)" }]}
                 height={240}
               />
             </ChartCard>
@@ -505,21 +616,21 @@ export function DashboardOverviewClient({
           {/* Chart 4: Hyper-V Virtual Machine State */}
           {permissions.canViewHyperv && hyperv && activeTab !== "security" ? (
             <ChartCard
-              title="Hyper-V Virtual Machine State"
-              description="Current lifecycle distribution across managed Hyper-V hosts"
+              title={t("dashboard.chartVmStatusTitle")}
+              description={t("dashboard.chartVmStatusDesc")}
               action={
                 <Link
                   href="/infrastructure"
                   className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                 >
-                  Infrastructure <ArrowUpRight className="size-3.5" />
+                  {t("dashboard.viewDetails")} <ArrowUpRight className="size-3.5" />
                 </Link>
               }
             >
               <ChartBar
-                data={hyperv.byStatus}
+                data={localizedHypervByStatus}
                 categoryKey="status"
-                series={[{ key: "count", label: "VMs", color: "var(--chart-2)" }]}
+                series={[{ key: "count", label: "VM", color: "var(--chart-2)" }]}
                 height={240}
               />
             </ChartCard>
@@ -528,21 +639,21 @@ export function DashboardOverviewClient({
           {/* Chart 5: Audit Trail Status Distribution */}
           {permissions.canViewAdminLogs && audit && activeTab !== "operations" ? (
             <ChartCard
-              title="Audit Log Outcome Breakdown"
-              description="Recorded system and authorization events by status"
+              title={t("dashboard.chartAuditTitle")}
+              description={t("dashboard.chartAuditDesc")}
               action={
                 <Link
                   href="/admin"
                   className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                 >
-                  Admin Analytics <ArrowUpRight className="size-3.5" />
+                  {t("dashboard.viewDetails")} <ArrowUpRight className="size-3.5" />
                 </Link>
               }
             >
               <ChartBar
-                data={audit.byStatus}
+                data={localizedAuditByStatus}
                 categoryKey="status"
-                series={[{ key: "count", label: "Events", color: "var(--chart-1)" }]}
+                series={[{ key: "count", label: t("admin.kpiAuditTotal"), color: "var(--chart-1)" }]}
                 height={240}
               />
             </ChartCard>
@@ -554,18 +665,18 @@ export function DashboardOverviewClient({
           !permissions.canViewHyperv &&
           !permissions.canViewAdminLogs ? (
             <ChartCard
-              title="Session Permission Overview"
-              description="Active Directory authorization status for your current session"
+              title={t("dashboard.sessionOverviewTitle")}
+              description={t("dashboard.sessionOverviewDesc")}
             >
               <ChartDonut
                 data={[
                   {
-                    label: "Authorized Modules",
+                    label: t("dashboard.authorizedWorkspacesTitle"),
                     value: Math.max(1, authorizedModules.length),
                     color: "var(--chart-1)",
                   },
                 ]}
-                centerLabel="modules"
+                centerLabel={t("dashboard.authorizedModulesLabel")}
                 height={240}
               />
             </ChartCard>
@@ -583,16 +694,18 @@ export function DashboardOverviewClient({
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <h2 className="text-sm font-semibold">Latest Threat Advisories & Exploits</h2>
+                      <h2 className="text-sm font-semibold">
+                        {t("dashboard.recentAdvisoriesTitle")}
+                      </h2>
                       <p className="text-xs text-muted-foreground">
-                        Most recent Ubuntu Security Notices and CISA KEV vulnerabilities
+                        {t("dashboard.recentAdvisoriesDesc")}
                       </p>
                     </div>
                     <Link
                       href="/security/advisories"
                       className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                     >
-                      View all ({advisories.total}) <ArrowUpRight className="size-3.5" />
+                      {t("dashboard.openAdvisories")} ({advisories.total}) <ArrowUpRight className="size-3.5" />
                     </Link>
                   </div>
                   <ul className="divide-y divide-border text-sm">
@@ -609,7 +722,13 @@ export function DashboardOverviewClient({
                               </span>
                             ) : null}
                             <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                              {item.severity}
+                              {item.severity === "Critical" ||
+                              item.severity === "High" ||
+                              item.severity === "Medium" ||
+                              item.severity === "Low" ||
+                              item.severity === "Unknown"
+                                ? t(`advisories.severities.${item.severity}`)
+                                : item.severity}
                             </span>
                           </div>
                           <p className="truncate text-xs text-muted-foreground">{item.title}</p>
@@ -629,45 +748,73 @@ export function DashboardOverviewClient({
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <h2 className="text-sm font-semibold">Microsoft & Core Cloud Status</h2>
+                      <h2 className="text-sm font-semibold">
+                        {t("dashboard.cloudServicesTitle")}
+                      </h2>
                       <p className="text-xs text-muted-foreground">
-                        Live operational status across monitored external providers
+                        {t("dashboard.cloudServicesDesc")}
                       </p>
                     </div>
                     <Link
                       href="/status"
                       className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                     >
-                      Status Matrix <ArrowUpRight className="size-3.5" />
+                      {t("dashboard.openStatus")} <ArrowUpRight className="size-3.5" />
                     </Link>
                   </div>
                   <ul className="divide-y divide-border text-sm">
-                    {serviceStatus.services.slice(0, 5).map((svc) => {
-                      const isOk = svc.health === "operational";
+                    {sortedServices.slice(0, 5).map((svc) => {
+                      const dotClass =
+                        svc.health === "operational"
+                          ? "bg-emerald-500"
+                          : svc.health === "outage"
+                            ? "bg-destructive"
+                            : svc.health === "maintenance"
+                              ? "bg-muted-foreground"
+                              : "bg-amber-500";
+                      const badgeClass =
+                        svc.health === "operational"
+                          ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                          : svc.health === "outage"
+                            ? "bg-destructive/10 text-destructive"
+                            : svc.health === "maintenance"
+                              ? "bg-muted text-muted-foreground"
+                              : "bg-amber-500/10 text-amber-600 dark:text-amber-400";
+                      const categoryLabel =
+                        svc.category === "Microsoft Cloud & M365" ||
+                        svc.category === "Cloud Infrastructure" ||
+                        svc.category === "Developer & DevOps" ||
+                        svc.category === "Network & Edge"
+                          ? t(`status.categories.${svc.category}`)
+                          : svc.category;
+                      const healthText =
+                        svc.health === "operational" ||
+                        svc.health === "degraded" ||
+                        svc.health === "outage" ||
+                        svc.health === "maintenance" ||
+                        svc.health === "unknown"
+                          ? t(`status.healthLabels.${svc.health}`)
+                          : svc.statusLabel;
+
                       return (
                         <li key={svc.id} className="flex items-center justify-between gap-3 py-2">
                           <div className="flex min-w-0 items-center gap-2">
                             <span
                               aria-hidden="true"
-                              className={cn(
-                                "size-2 shrink-0 rounded-full",
-                                isOk ? "bg-emerald-500" : "bg-amber-500"
-                              )}
+                              className={cn("size-2 shrink-0 rounded-full", dotClass)}
                             />
                             <span className="truncate font-medium">{svc.name}</span>
                             <span className="hidden text-xs text-muted-foreground sm:inline">
-                              · {svc.category}
+                              · {categoryLabel}
                             </span>
                           </div>
                           <span
                             className={cn(
                               "shrink-0 rounded-md px-2 py-0.5 text-xs font-medium",
-                              isOk
-                                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                                : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                              badgeClass
                             )}
                           >
-                            {svc.statusLabel}
+                            {healthText}
                           </span>
                         </li>
                       );
@@ -686,7 +833,7 @@ export function DashboardOverviewClient({
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-                Authorized Workspaces ({authorizedModules.length})
+                {t("dashboard.authorizedWorkspacesTitle")} ({authorizedModules.length})
               </h2>
             </div>
             <KpiGrid className="xl:grid-cols-3">

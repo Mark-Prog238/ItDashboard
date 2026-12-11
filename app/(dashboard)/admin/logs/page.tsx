@@ -13,17 +13,24 @@ import { getAdminAuditStats } from "@/features/admin-logs/queries/admin-stats-qu
 import { parseAuditLogSearchParams } from "@/features/admin-logs/types";
 import { requireAuthorized } from "@/features/auth/functions/auth-ldap-helper";
 import { getAuditLogs, type AuditLogPageResult } from "@/lib/audit";
+import { getServerLocale } from "@/lib/i18n/server";
+import { createTranslator } from "@/lib/i18n/translate";
 
 interface AdminLogsPageProps {
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 async function AdminLogsContent({ searchParams }: AdminLogsPageProps) {
-    const auth = await requireAuthorized(
-        "ADMIN_LOGS_VIEW",
-        "admin.logs.view",
-        "audit_logs"
-    );
+    const [auth, locale] = await Promise.all([
+        requireAuthorized(
+            "ADMIN_LOGS_VIEW",
+            "admin.logs.view",
+            "audit_logs"
+        ),
+        getServerLocale(),
+    ]);
+    const t = createTranslator(locale);
+
     if (!auth.ok) {
         return <UnauthorizedState />;
     }
@@ -58,12 +65,17 @@ async function AdminLogsContent({ searchParams }: AdminLogsPageProps) {
         getAdminAuditStats(14),
     ]);
 
+    const localizedStatusBreakdown = stats.statusBreakdown.map((item) => ({
+        ...item,
+        label: t(`auditLogs.statuses.${item.status}`),
+    }));
+
     return (
         <div className="space-y-6">
             <PageHeader
-                eyebrow="Administration"
-                title="Security & Operations Audit Logs"
-                description="Filterable PostgreSQL audit trail capturing authentication, RBAC denials, and data mutations across all dashboard modules."
+                eyebrow={t("auditLogs.eyebrow")}
+                title={t("auditLogs.pageTitle")}
+                description={t("auditLogs.pageDesc")}
                 actions={
                     <Link
                         href="/admin"
@@ -73,7 +85,7 @@ async function AdminLogsContent({ searchParams }: AdminLogsPageProps) {
                             aria-hidden="true"
                             className="size-4"
                         />
-                        Admin Overview
+                        {t("nav.items.admin-overview")}
                     </Link>
                 }
             />
@@ -81,8 +93,8 @@ async function AdminLogsContent({ searchParams }: AdminLogsPageProps) {
             <FadeIn>
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     <ChartCard
-                        title="14-Day Audit Activity"
-                        description="Daily event volume across authentication and mutations"
+                        title={t("auditLogs.chartTrendTitle")}
+                        description={t("auditLogs.chartTrendDesc")}
                     >
                         <ChartArea
                             data={stats.dailySeries}
@@ -92,17 +104,17 @@ async function AdminLogsContent({ searchParams }: AdminLogsPageProps) {
                             series={[
                                 {
                                     key: "success",
-                                    label: "Success",
+                                    label: t("auditLogs.statuses.success"),
                                     color: "var(--chart-2)",
                                 },
                                 {
                                     key: "denied",
-                                    label: "Denied",
+                                    label: t("auditLogs.statuses.denied"),
                                     color: "var(--chart-1)",
                                 },
                                 {
                                     key: "failure",
-                                    label: "Failure / Error",
+                                    label: `${t("auditLogs.statuses.failure")} / ${t("auditLogs.statuses.error")}`,
                                     color: "var(--chart-4)",
                                 },
                             ]}
@@ -110,17 +122,17 @@ async function AdminLogsContent({ searchParams }: AdminLogsPageProps) {
                     </ChartCard>
 
                     <ChartCard
-                        title="Outcome Status Breakdown"
-                        description="Distribution of success, denied, failure, and error events"
+                        title={t("auditLogs.chartStatusTitle")}
+                        description={t("auditLogs.chartStatusDesc")}
                     >
                         <ChartBar
-                            data={stats.statusBreakdown}
+                            data={localizedStatusBreakdown}
                             categoryKey="label"
                             height={180}
                             series={[
                                 {
                                     key: "count",
-                                    label: "Events",
+                                    label: t("admin.kpiAuditTotal"),
                                     color: "var(--chart-1)",
                                 },
                             ]}

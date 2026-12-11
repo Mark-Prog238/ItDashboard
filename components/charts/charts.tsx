@@ -15,6 +15,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useTranslations } from "@/lib/i18n/client";
 
 /**
  * Thin, themed Recharts wrappers. Colours come from CSS variables so light/dark
@@ -45,12 +46,21 @@ type Datum = Record<string, string | number | null | undefined>;
 const axisTick = { fill: "var(--muted-foreground)", fontSize: 12 };
 
 const tooltipStyle: React.CSSProperties = {
-  background: "var(--popover)",
+  backgroundColor: "var(--popover)",
   color: "var(--popover-foreground)",
   border: "1px solid var(--border)",
   borderRadius: 8,
   fontSize: 12,
   boxShadow: "0 4px 16px rgb(0 0 0 / 0.08)",
+};
+
+const tooltipItemStyle: React.CSSProperties = {
+  color: "var(--popover-foreground)",
+};
+
+const tooltipLabelStyle: React.CSSProperties = {
+  color: "var(--popover-foreground)",
+  fontWeight: 600,
 };
 
 const safeNumericDomain: [number, (dataMax: number) => number] = [
@@ -60,17 +70,18 @@ const safeNumericDomain: [number, (dataMax: number) => number] = [
 
 export function ChartEmpty({
   height = 240,
-  message = "No data to display yet.",
+  message,
 }: {
   height?: number;
   message?: string;
 }) {
+  const t = useTranslations();
   return (
     <div
       style={{ height }}
       className="flex items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground"
     >
-      {message}
+      {message ?? t("common.noDataYet")}
     </div>
   );
 }
@@ -138,7 +149,7 @@ export function ChartBar({
           <BarChart
             data={normalizedData}
             layout={vertical ? "vertical" : "horizontal"}
-            margin={{ top: 4, right: 8, bottom: 0, left: vertical ? 8 : -16 }}
+            margin={{ top: 4, right: 8, bottom: 0, left: vertical ? 8 : 0 }}
           >
             <CartesianGrid
               stroke="var(--border)"
@@ -179,12 +190,15 @@ export function ChartBar({
                   axisLine={false}
                   tickLine={false}
                   allowDecimals={false}
+                  width={44}
                 />
               </>
             )}
             <Tooltip
               cursor={{ fill: "var(--muted)", opacity: 0.5 }}
               contentStyle={tooltipStyle}
+              itemStyle={tooltipItemStyle}
+              labelStyle={tooltipLabelStyle}
             />
             {series.map((s, i) => (
               <Bar
@@ -245,7 +259,7 @@ export function ChartArea({
         >
           <AreaChart
             data={normalizedData}
-            margin={{ top: 4, right: 8, bottom: 0, left: -16 }}
+            margin={{ top: 4, right: 8, bottom: 0, left: 0 }}
           >
             <CartesianGrid
               stroke="var(--border)"
@@ -265,8 +279,13 @@ export function ChartArea({
               axisLine={false}
               tickLine={false}
               allowDecimals={false}
+              width={44}
             />
-            <Tooltip contentStyle={tooltipStyle} />
+            <Tooltip
+              contentStyle={tooltipStyle}
+              itemStyle={tooltipItemStyle}
+              labelStyle={tooltipLabelStyle}
+            />
             {series.map((s, i) => {
               const color = s.color ?? CHART_COLORS[i % CHART_COLORS.length];
               return (
@@ -336,7 +355,12 @@ export function ChartDonut({
           initialDimension={{ width: 320, height }}
         >
           <PieChart>
-            <Tooltip contentStyle={tooltipStyle} />
+            <Tooltip
+              contentStyle={tooltipStyle}
+              itemStyle={tooltipItemStyle}
+              labelStyle={tooltipLabelStyle}
+              wrapperStyle={{ zIndex: 20 }}
+            />
             <Pie
               data={colored}
               dataKey="value"
@@ -354,7 +378,7 @@ export function ChartDonut({
             </Pie>
           </PieChart>
         </ResponsiveContainer>
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+        <div className="pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center">
           <span className="text-2xl font-semibold tabular-nums">{total}</span>
           {centerLabel ? (
             <span className="text-xs text-muted-foreground">{centerLabel}</span>

@@ -26,9 +26,12 @@ import {
 } from "@/features/auth/functions/auth-ldap-helper";
 import DeviceTable from "@/features/pos-devices/components/pos-devices-table";
 import { allDevicesData } from "@/features/pos-devices/queries/valkire-device-queries";
+import { getServerT } from "@/lib/i18n/server";
+
+const UNASSIGNED_KEY = "__unassigned__";
 
 async function DevicesDashboard() {
-  const session = await getCachedSession();
+  const [session, t] = await Promise.all([getCachedSession(), getServerT()]);
   const groups = session?.user?.id
     ? ((await getCachedUserGroups(session.user.id)) ?? [])
     : [];
@@ -37,8 +40,8 @@ async function DevicesDashboard() {
   if (!canView) {
     return (
       <UnauthorizedState
-        title="Access Restricted — POS Units"
-        description="Your Active Directory account does not have permission to view MobilePOS terminal inventory."
+        title={t("common.accessRestricted")}
+        description={t("common.accessRestrictedDescription")}
       />
     );
   }
@@ -58,7 +61,7 @@ async function DevicesDashboard() {
     const key =
       d.FiscBusinessPremiseID && String(d.FiscBusinessPremiseID).trim()
         ? String(d.FiscBusinessPremiseID).trim()
-        : "Unassigned";
+        : UNASSIGNED_KEY;
     const isOnline = Boolean(
       d.PosCurrentIPV4 && String(d.PosCurrentIPV4).trim().length > 0
     );
@@ -71,18 +74,31 @@ async function DevicesDashboard() {
     premiseMap.set(key, prev);
   }
 
+  const distinctPremises = Math.max(
+    0,
+    premiseMap.size - (premiseMap.has(UNASSIGNED_KEY) ? 1 : 0)
+  );
+
   const premiseChartData =
     premiseMap.size > 0
       ? Array.from(premiseMap.entries())
           .map(([premise, c]) => ({
-            premise,
+            premise:
+              premise === UNASSIGNED_KEY ? t("mobilePos.unassigned") : premise,
             online: c.online,
             offline: c.offline,
             total: c.online + c.offline,
           }))
           .sort((a, b) => b.total - a.total)
           .slice(0, 8)
-      : [{ premise: "No premises", online: 0, offline: 0, total: 0 }];
+      : [
+          {
+            premise: t("posDevices.noPremises"),
+            online: 0,
+            offline: 0,
+            total: 0,
+          },
+        ];
 
   const onlinePercentage =
     totalUnits > 0 ? Math.round((onlineUnits / totalUnits) * 100) : 0;
@@ -91,9 +107,9 @@ async function DevicesDashboard() {
     <div className="space-y-6">
       <FadeIn>
         <PageHeader
-          eyebrow="Mobile POS"
-          title="POS Units & Vehicle Terminals"
-          description="Monitor live IPv4 heartbeats, VNC reachability (port 5900), and fiscalization premise assignments across Butan Plin fleet terminals."
+          eyebrow={t("posDevices.eyebrow")}
+          title={t("posDevices.pageTitle")}
+          description={t("posDevices.pageDesc")}
           actions={
             <Button
               variant="outline"
@@ -101,7 +117,7 @@ async function DevicesDashboard() {
               render={<Link href="/mobilepos" />}
             >
               <ArrowLeft className="size-4" />
-              <span>POS Overview</span>
+              <span>{t("mobilePos.overviewTitle")}</span>
             </Button>
           }
         />
@@ -110,36 +126,36 @@ async function DevicesDashboard() {
       <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StaggerItem>
           <KpiCard
-            title="Total Units"
+            title={t("posDevices.kpiTotal")}
             value={totalUnits}
-            description="Configured MobilePOS terminals"
+            description={t("posDevices.kpiTotalDesc")}
             icon={<Smartphone />}
             tone="brand"
           />
         </StaggerItem>
         <StaggerItem>
           <KpiCard
-            title="Online Devices"
+            title={t("posDevices.kpiWithIp")}
             value={onlineUnits}
-            description={`Active IPv4 heartbeat (${onlinePercentage}%)`}
+            description={`${t("posDevices.kpiWithIpDesc")} (${onlinePercentage}%)`}
             icon={<CheckCircle2 />}
             tone="success"
           />
         </StaggerItem>
         <StaggerItem>
           <KpiCard
-            title="Fiscalization Offline"
+            title={t("mobilePos.withoutIp")}
             value={fiscalizationOffline}
-            description="Pending sync or unreachable"
+            description={t("posDevices.noActiveIpTooltip")}
             icon={<AlertCircle />}
             tone={fiscalizationOffline > 0 ? "warning" : "default"}
           />
         </StaggerItem>
         <StaggerItem>
           <KpiCard
-            title="Business Premises"
-            value={premiseMap.size}
-            description="Active FiscBusinessPremiseID codes"
+            title={t("posDevices.kpiPremises")}
+            value={distinctPremises}
+            description={t("posDevices.kpiPremisesDesc")}
             icon={<Building2 />}
             tone="default"
           />
@@ -151,20 +167,20 @@ async function DevicesDashboard() {
         className="grid grid-cols-1 gap-4 lg:grid-cols-2"
       >
         <ChartCard
-          title="Terminal Connectivity Breakdown"
-          description="Online active IPv4 terminals vs offline fiscalization units"
+          title={t("posDevices.chartConnectivityTitle")}
+          description={t("posDevices.chartConnectivityDesc")}
         >
           <ChartDonut
             height={220}
-            centerLabel="units"
+            centerLabel={t("mobilePos.unitsCount")}
             data={[
               {
-                label: "Online Devices",
+                label: t("posDevices.kpiWithIp"),
                 value: onlineUnits,
                 color: "var(--chart-2)",
               },
               {
-                label: "Fiscalization Offline",
+                label: t("mobilePos.withoutIp"),
                 value: fiscalizationOffline,
                 color: "var(--chart-1)",
               },
@@ -173,8 +189,8 @@ async function DevicesDashboard() {
         </ChartCard>
 
         <ChartCard
-          title="Units by Business Premise"
-          description="Distribution of online and offline POS terminals per FiscBusinessPremiseID"
+          title={t("posDevices.chartPremiseTitle")}
+          description={t("posDevices.chartPremiseDesc")}
         >
           <ChartBar
             height={220}
@@ -184,12 +200,12 @@ async function DevicesDashboard() {
             series={[
               {
                 key: "online",
-                label: "Online",
+                label: t("posDevices.kpiWithIp"),
                 color: "var(--chart-2)",
               },
               {
                 key: "offline",
-                label: "Offline",
+                label: t("mobilePos.withoutIp"),
                 color: "var(--chart-1)",
               },
             ]}

@@ -10,8 +10,9 @@ import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
 import { z } from "zod";
 import { requireAuthorized } from "@/features/auth/functions/auth-ldap-helper";
-import { createChildLogger } from "@/lib/logger";
 import { logAudit } from "@/lib/audit";
+import { getServerT } from "@/lib/i18n/server";
+import { createChildLogger } from "@/lib/logger";
 
 const execFileAsync = promisify(execFile);
 const log = createChildLogger("primopredaja:export");
@@ -62,7 +63,7 @@ const opremaItemSchema = z.object({
   modelOpreme: z.string().trim().toUpperCase().max(150).optional().default(""),
   serStOpreme: z.string().trim().toUpperCase().max(120).optional().default(""),
   oprOpreme: z.string().trim().toUpperCase().max(120).optional().default(""),
-  stanje: z.string().trim().toUpperCase().min(1).max(40).default("Novo"),
+  stanje: z.string().trim().toUpperCase().min(1).max(40).default("NOVO"),
   zapS: z.string().trim().max(16).optional(),
 });
 
@@ -134,16 +135,16 @@ const formatSchema = z.enum(["docx", "pdf"]);
 
 function fileNamePrefix(type: string): string {
   switch (type.trim().toUpperCase()) {
-    case "p":
-    case "prevzem":
+    case "P":
+    case "PREVZEM":
       return "P";
-    case "v":
-    case "vracilo":
-    case "vračilo":
+    case "V":
+    case "VRACILO":
+    case "VRAČILO":
       return "V";
-    case "z":
-    case "zamenjava":
-    case "menjava":
+    case "Z":
+    case "ZAMENJAVA":
+    case "MENJAVA":
       return "Z";
     default:
       return "DOC";
@@ -281,6 +282,7 @@ export const pripraviPopisFile = async (
   customData: PrimopredajaData,
   format: PrimopredajaFormat = "docx",
 ): Promise<GeneratePrimopredajaResult> => {
+  const t = await getServerT();
   const authz = await requireAuthorized(
     "PRIMOPREDAJA_VIEW",
     "primopredaja_generate",
@@ -300,13 +302,13 @@ export const pripraviPopisFile = async (
       status: "failure",
       details: { reason: "invalid_format", format: String(format) },
     });
-    return { ok: false, error: "Neveljaven format dokumenta." };
+    return { ok: false, error: t("primopredaja.server.invalidFormat") };
   }
 
   const parsedData = primopredajaSchema.safeParse(customData);
   if (!parsedData.success) {
     const firstIssue =
-      parsedData.error.issues[0]?.message ?? "Neveljavni podatki obrazca.";
+      parsedData.error.issues[0]?.message ?? t("primopredaja.server.invalidPayload");
     log.warn(
       {
         userId: authz.session.user.id,
@@ -353,10 +355,11 @@ export const pripraviPopisFile = async (
     const primaryEquipmentList =
       data.pOprema.length > 0 ? data.pOprema : (data.vOprema ?? []);
     const opremaNames = primaryEquipmentList
-      .map(
-        (oprema) =>
-          `${oprema.vrstaOpreme || "Oprema"}-${oprema.oprOpreme || oprema.serStOpreme || ""}`,
-      )
+      .map((oprema) => {
+        const typePart = oprema.vrstaOpreme || "Oprema";
+        const idPart = oprema.oprOpreme || oprema.serStOpreme;
+        return idPart ? `${typePart}-${idPart}` : typePart;
+      })
       .join("_");
 
     const prefix = fileNamePrefix(vrstaRaw);
@@ -487,8 +490,10 @@ export const pripraviPopisFile = async (
       ok: false,
       error:
         err instanceof Error && err.message.includes("LibreOffice")
-          ? err.message
-          : "Prišlo je do napake pri pripravi dokumenta.",
+          ? t("primopredaja.server.pdfConversionFailed")
+          : getErrorCode(err) === "ENOENT"
+            ? t("primopredaja.server.missingTemplate")
+            : t("primopredaja.server.generationError"),
     };
   }
 };

@@ -5,13 +5,12 @@ import { requireAuthorized } from "@/features/auth/functions/auth-ldap-helper";
 import { logAudit } from "@/lib/audit";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { dashboardDB } from "@/lib/db/pg-pool";
+import { getServerLocale } from "@/lib/i18n/server";
+import { createTranslator } from "@/lib/i18n/translate";
 import { createChildLogger } from "@/lib/logger";
 import { ensureHypervTables, mapHypervPgError } from "../db/hyperv-schema";
 import { mapHostRow } from "../queries/hyperv-queries";
-import type {
-  HypervActionResult,
-  HypervHost,
-} from "../types";
+import type { HypervActionResult, HypervHost } from "../types";
 import {
   hypervHostInputSchema,
   hypervHostUpdateSchema,
@@ -69,9 +68,22 @@ function computeDiff<T extends object>(
   return { before: beforeDiff, after: afterDiff, changedFields };
 }
 
+function extractPgErrorMeta(err: unknown) {
+  const errName = err instanceof Error ? err.name : "Error";
+  const errCode =
+    err && typeof err === "object" && "code" in err
+      ? String((err as { code?: unknown }).code ?? "")
+      : undefined;
+  const errMessage =
+    err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300);
+  return { errName, errCode, errMessage };
+}
+
 export async function createHypervHostAction(
   input: HypervHostInput
 ): Promise<HypervActionResult<HypervHost>> {
+  const locale = await getServerLocale();
+  const t = createTranslator(locale);
   const auth = await requireAuthorized(
     "HYPERV_CREATE",
     "hyperv_host_create",
@@ -84,16 +96,16 @@ export async function createHypervHostAction(
   const parsed = hypervHostInputSchema.safeParse(input);
   if (!parsed.success) {
     const firstIssue =
-      parsed.error.issues[0]?.message ?? "Invalid Hyper-V host data.";
+      parsed.error.issues[0]?.message ?? t("hyperv.server.invalidPayload");
     await logAudit({
       userId: auth.session.user.id,
       userEmail: auth.session.user.email,
       action: "hyperv_host_create",
       resourceType: "hyperv_host",
       status: "failure",
-      details: { reason: firstIssue },
+      details: { reason: "validation_failed", errorMessage: firstIssue },
     });
-    return { ok: false, error: firstIssue };
+    return { ok: false, error: t("hyperv.hostDialog.validationError") };
   }
 
   const d = parsed.data;
@@ -157,7 +169,8 @@ export async function createHypervHostAction(
 
     return { ok: true, data: created };
   } catch (err) {
-    const friendly = mapHypervPgError(err, "host", "create");
+    const friendly = mapHypervPgError(err, "host", "create", locale);
+    const meta = extractPgErrorMeta(err);
     log.error({ err, hostname: d.hostname }, "Failed to create Hyper-V host");
     await logAudit({
       userId: auth.session.user.id,
@@ -165,7 +178,14 @@ export async function createHypervHostAction(
       action: "hyperv_host_create",
       resourceType: "hyperv_host",
       status: "error",
-      details: { hostname: d.hostname, error: friendly },
+      details: {
+        reason: "database_error",
+        hostname: d.hostname,
+        error: friendly,
+        errorName: meta.errName,
+        errorCode: meta.errCode,
+        errorMessage: meta.errMessage,
+      },
     });
     return { ok: false, error: friendly };
   }
@@ -174,6 +194,8 @@ export async function createHypervHostAction(
 export async function updateHypervHostAction(
   input: HypervHostUpdateInput
 ): Promise<HypervActionResult<HypervHost>> {
+  const locale = await getServerLocale();
+  const t = createTranslator(locale);
   const auth = await requireAuthorized(
     "HYPERV_EDIT",
     "hyperv_host_update",
@@ -186,16 +208,16 @@ export async function updateHypervHostAction(
   const parsed = hypervHostUpdateSchema.safeParse(input);
   if (!parsed.success) {
     const firstIssue =
-      parsed.error.issues[0]?.message ?? "Invalid Hyper-V host update data.";
+      parsed.error.issues[0]?.message ?? t("hyperv.server.invalidPayload");
     await logAudit({
       userId: auth.session.user.id,
       userEmail: auth.session.user.email,
       action: "hyperv_host_update",
       resourceType: "hyperv_host",
       status: "failure",
-      details: { reason: firstIssue },
+      details: { reason: "validation_failed", errorMessage: firstIssue },
     });
-    return { ok: false, error: firstIssue };
+    return { ok: false, error: t("hyperv.hostDialog.validationError") };
   }
 
   const d = parsed.data;
@@ -206,7 +228,7 @@ export async function updateHypervHostAction(
       [d.id]
     );
     if (!existingRes.rows.length) {
-      return { ok: false, error: "Hyper-V host not found." };
+      return { ok: false, error: t("hyperv.server.hostNotFound") };
     }
     const before = mapHostRow(existingRes.rows[0] as Record<string, unknown>);
 
@@ -247,6 +269,10 @@ export async function updateHypervHostAction(
       ]
     );
 
+    if (!updateRes.rows.length) {
+      return { ok: false, error: t("hyperv.server.hostNotFound") };
+    }
+
     const after = mapHostRow(updateRes.rows[0] as Record<string, unknown>);
     const diff = computeDiff(before, after, [
       "hostname",
@@ -285,7 +311,8 @@ export async function updateHypervHostAction(
 
     return { ok: true, data: after };
   } catch (err) {
-    const friendly = mapHypervPgError(err, "host", "update");
+    const friendly = mapHypervPgError(err, "host", "update", locale);
+    const meta = extractPgErrorMeta(err);
     log.error({ err, hostId: d.id }, "Failed to update Hyper-V host");
     await logAudit({
       userId: auth.session.user.id,
@@ -294,7 +321,13 @@ export async function updateHypervHostAction(
       resourceType: "hyperv_host",
       resourceId: String(d.id),
       status: "error",
-      details: { error: friendly },
+      details: {
+        reason: "database_error",
+        error: friendly,
+        errorName: meta.errName,
+        errorCode: meta.errCode,
+        errorMessage: meta.errMessage,
+      },
     });
     return { ok: false, error: friendly };
   }
@@ -303,6 +336,8 @@ export async function updateHypervHostAction(
 export async function deleteHypervHostAction(
   hostId: number
 ): Promise<HypervActionResult<{ id: number }>> {
+  const locale = await getServerLocale();
+  const t = createTranslator(locale);
   const auth = await requireAuthorized(
     "HYPERV_EDIT",
     "hyperv_host_delete",
@@ -313,21 +348,19 @@ export async function deleteHypervHostAction(
   }
 
   if (!Number.isInteger(hostId) || hostId < 1) {
-    return { ok: false, error: "Invalid Hyper-V host ID." };
+    return { ok: false, error: t("hyperv.server.invalidHostId") };
   }
 
   try {
     await ensureHypervTables();
-    const existingRes = await dashboardDB.query(
-      `SELECT id, hostname, ip_address, status FROM hyperv_hosts WHERE id = $1`,
+    const deleteRes = await dashboardDB.query(
+      `DELETE FROM hyperv_hosts WHERE id = $1 RETURNING id, hostname, ip_address, status`,
       [hostId]
     );
-    if (!existingRes.rows.length) {
-      return { ok: false, error: "Hyper-V host not found." };
+    if (!deleteRes.rows.length) {
+      return { ok: false, error: t("hyperv.server.hostNotFound") };
     }
-    const existing = existingRes.rows[0] as Record<string, unknown>;
-
-    await dashboardDB.query(`DELETE FROM hyperv_hosts WHERE id = $1`, [hostId]);
+    const existing = deleteRes.rows[0] as Record<string, unknown>;
     invalidateHypervCache();
 
     await logAudit({
@@ -343,7 +376,8 @@ export async function deleteHypervHostAction(
 
     return { ok: true, data: { id: hostId } };
   } catch (err) {
-    const friendly = mapHypervPgError(err, "host", "delete");
+    const friendly = mapHypervPgError(err, "host", "delete", locale);
+    const meta = extractPgErrorMeta(err);
     log.warn({ err, hostId }, "Failed to delete Hyper-V host");
     await logAudit({
       userId: auth.session.user.id,
@@ -352,7 +386,13 @@ export async function deleteHypervHostAction(
       resourceType: "hyperv_host",
       resourceId: String(hostId),
       status: "failure",
-      details: { error: friendly },
+      details: {
+        reason: "delete_constraint_or_db_error",
+        error: friendly,
+        errorName: meta.errName,
+        errorCode: meta.errCode,
+        errorMessage: meta.errMessage,
+      },
     });
     return { ok: false, error: friendly };
   }
@@ -361,6 +401,8 @@ export async function deleteHypervHostAction(
 export async function createHypervVmAction(
   input: HypervVmInput
 ): Promise<HypervActionResult<{ id: number; vm_name: string }>> {
+  const locale = await getServerLocale();
+  const t = createTranslator(locale);
   const auth = await requireAuthorized(
     "HYPERV_CREATE",
     "hyperv_vm_create",
@@ -373,16 +415,16 @@ export async function createHypervVmAction(
   const parsed = hypervVmInputSchema.safeParse(input);
   if (!parsed.success) {
     const firstIssue =
-      parsed.error.issues[0]?.message ?? "Invalid Hyper-V VM data.";
+      parsed.error.issues[0]?.message ?? t("hyperv.server.invalidPayload");
     await logAudit({
       userId: auth.session.user.id,
       userEmail: auth.session.user.email,
       action: "hyperv_vm_create",
       resourceType: "hyperv_vm",
       status: "failure",
-      details: { reason: firstIssue },
+      details: { reason: "validation_failed", errorMessage: firstIssue },
     });
-    return { ok: false, error: firstIssue };
+    return { ok: false, error: t("hyperv.vmDialog.validationError") };
   }
 
   const d = parsed.data;
@@ -453,7 +495,8 @@ export async function createHypervVmAction(
       data: { id: createdId, vm_name: String(row.vm_name ?? d.vm_name) },
     };
   } catch (err) {
-    const friendly = mapHypervPgError(err, "vm", "create");
+    const friendly = mapHypervPgError(err, "vm", "create", locale);
+    const meta = extractPgErrorMeta(err);
     log.error({ err, vmName: d.vm_name }, "Failed to create Hyper-V VM");
     await logAudit({
       userId: auth.session.user.id,
@@ -461,7 +504,14 @@ export async function createHypervVmAction(
       action: "hyperv_vm_create",
       resourceType: "hyperv_vm",
       status: "error",
-      details: { vm_name: d.vm_name, error: friendly },
+      details: {
+        reason: "database_error",
+        vm_name: d.vm_name,
+        error: friendly,
+        errorName: meta.errName,
+        errorCode: meta.errCode,
+        errorMessage: meta.errMessage,
+      },
     });
     return { ok: false, error: friendly };
   }
@@ -470,6 +520,8 @@ export async function createHypervVmAction(
 export async function updateHypervVmAction(
   input: HypervVmUpdateInput
 ): Promise<HypervActionResult<{ id: number; vm_name: string }>> {
+  const locale = await getServerLocale();
+  const t = createTranslator(locale);
   const auth = await requireAuthorized(
     "HYPERV_EDIT",
     "hyperv_vm_update",
@@ -482,16 +534,16 @@ export async function updateHypervVmAction(
   const parsed = hypervVmUpdateSchema.safeParse(input);
   if (!parsed.success) {
     const firstIssue =
-      parsed.error.issues[0]?.message ?? "Invalid Hyper-V VM update data.";
+      parsed.error.issues[0]?.message ?? t("hyperv.server.invalidPayload");
     await logAudit({
       userId: auth.session.user.id,
       userEmail: auth.session.user.email,
       action: "hyperv_vm_update",
       resourceType: "hyperv_vm",
       status: "failure",
-      details: { reason: firstIssue },
+      details: { reason: "validation_failed", errorMessage: firstIssue },
     });
-    return { ok: false, error: firstIssue };
+    return { ok: false, error: t("hyperv.vmDialog.validationError") };
   }
 
   const d = parsed.data;
@@ -502,7 +554,7 @@ export async function updateHypervVmAction(
       [d.id]
     );
     if (!existingRes.rows.length) {
-      return { ok: false, error: "Virtual machine not found." };
+      return { ok: false, error: t("hyperv.server.vmNotFound") };
     }
     const before = existingRes.rows[0] as Record<string, unknown>;
 
@@ -543,6 +595,10 @@ export async function updateHypervVmAction(
       ]
     );
 
+    if (!updateRes.rows.length) {
+      return { ok: false, error: t("hyperv.server.vmNotFound") };
+    }
+
     const after = updateRes.rows[0] as Record<string, unknown>;
     const diff = computeDiff(before, after, [
       "host_id",
@@ -581,7 +637,8 @@ export async function updateHypervVmAction(
 
     return { ok: true, data: { id: d.id, vm_name: d.vm_name } };
   } catch (err) {
-    const friendly = mapHypervPgError(err, "vm", "update");
+    const friendly = mapHypervPgError(err, "vm", "update", locale);
+    const meta = extractPgErrorMeta(err);
     log.error({ err, vmId: d.id }, "Failed to update Hyper-V VM");
     await logAudit({
       userId: auth.session.user.id,
@@ -590,7 +647,13 @@ export async function updateHypervVmAction(
       resourceType: "hyperv_vm",
       resourceId: String(d.id),
       status: "error",
-      details: { error: friendly },
+      details: {
+        reason: "database_error",
+        error: friendly,
+        errorName: meta.errName,
+        errorCode: meta.errCode,
+        errorMessage: meta.errMessage,
+      },
     });
     return { ok: false, error: friendly };
   }
@@ -599,6 +662,8 @@ export async function updateHypervVmAction(
 export async function deleteHypervVmAction(
   vmId: number
 ): Promise<HypervActionResult<{ id: number }>> {
+  const locale = await getServerLocale();
+  const t = createTranslator(locale);
   const auth = await requireAuthorized(
     "HYPERV_EDIT",
     "hyperv_vm_delete",
@@ -609,21 +674,19 @@ export async function deleteHypervVmAction(
   }
 
   if (!Number.isInteger(vmId) || vmId < 1) {
-    return { ok: false, error: "Invalid Hyper-V VM ID." };
+    return { ok: false, error: t("hyperv.server.invalidVmId") };
   }
 
   try {
     await ensureHypervTables();
-    const existingRes = await dashboardDB.query(
-      `SELECT id, vm_name, host_id, ip_address, status FROM hyperv_vms WHERE id = $1`,
+    const deleteRes = await dashboardDB.query(
+      `DELETE FROM hyperv_vms WHERE id = $1 RETURNING id, vm_name, host_id, ip_address, status`,
       [vmId]
     );
-    if (!existingRes.rows.length) {
-      return { ok: false, error: "Virtual machine not found." };
+    if (!deleteRes.rows.length) {
+      return { ok: false, error: t("hyperv.server.vmNotFound") };
     }
-    const existing = existingRes.rows[0] as Record<string, unknown>;
-
-    await dashboardDB.query(`DELETE FROM hyperv_vms WHERE id = $1`, [vmId]);
+    const existing = deleteRes.rows[0] as Record<string, unknown>;
     invalidateHypervCache();
 
     await logAudit({
@@ -639,7 +702,8 @@ export async function deleteHypervVmAction(
 
     return { ok: true, data: { id: vmId } };
   } catch (err) {
-    const friendly = mapHypervPgError(err, "vm", "delete");
+    const friendly = mapHypervPgError(err, "vm", "delete", locale);
+    const meta = extractPgErrorMeta(err);
     log.error({ err, vmId }, "Failed to delete Hyper-V VM");
     await logAudit({
       userId: auth.session.user.id,
@@ -648,7 +712,13 @@ export async function deleteHypervVmAction(
       resourceType: "hyperv_vm",
       resourceId: String(vmId),
       status: "error",
-      details: { error: friendly },
+      details: {
+        reason: "database_error",
+        error: friendly,
+        errorName: meta.errName,
+        errorCode: meta.errCode,
+        errorMessage: meta.errMessage,
+      },
     });
     return { ok: false, error: friendly };
   }

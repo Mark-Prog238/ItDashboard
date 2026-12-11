@@ -5,7 +5,7 @@ import {
   registerBoundedCache,
 } from "@/lib/cache-tags";
 import { createChildLogger } from "@/lib/logger";
-import { parseServiceFeedPayload } from "../parsers";
+import { parseMicrosoftPostJson, parseServiceFeedPayload } from "../parsers";
 import { fetchAllowlistedText, SERVICE_REGISTRY } from "../registry";
 import type {
   ServiceFeedDefinition,
@@ -32,22 +32,46 @@ async function checkSingleService(
     const item = parseServiceFeedPayload(rawText, def, checkedAt);
     statusFallbackCache.set(def.id, item);
     return item;
-  } catch (err) {
-    const errMsg =
-      err instanceof Error
-        ? err.message
+  } catch (primaryErr) {
+    const primaryMsg =
+      primaryErr instanceof Error
+        ? primaryErr.message
         : "Upstream status endpoint unavailable";
     log.warn(
-      { serviceId: def.id, feedUrl: def.feedUrl, err: errMsg },
-      "Upstream service status check failed"
+      { serviceId: def.id, feedUrl: def.feedUrl, err: primaryMsg },
+      "Primary upstream service status check failed"
     );
+
+    if (def.secondaryFeedUrl) {
+      try {
+        const fallbackText = await fetchAllowlistedText(def.secondaryFeedUrl);
+        const item = def.secondaryFeedUrl.includes("/api/posts/")
+          ? parseMicrosoftPostJson(fallbackText, def, checkedAt)
+          : parseServiceFeedPayload(fallbackText, def, checkedAt);
+        statusFallbackCache.set(def.id, item);
+        return item;
+      } catch (secondaryErr) {
+        const secondaryMsg =
+          secondaryErr instanceof Error
+            ? secondaryErr.message
+            : "Secondary status endpoint unavailable";
+        log.warn(
+          {
+            serviceId: def.id,
+            secondaryFeedUrl: def.secondaryFeedUrl,
+            err: secondaryMsg,
+          },
+          "Secondary upstream service status check failed"
+        );
+      }
+    }
 
     const cached = statusFallbackCache.get(def.id);
     if (cached) {
       return {
         ...cached,
         lastCheckedAt: checkedAt,
-        error: `Live check failed (${errMsg}); displaying last cached snapshot.`,
+        error: `Live check failed (${primaryMsg}); displaying last cached snapshot.`,
       };
     }
 
@@ -87,11 +111,6 @@ function computeOverallHealth(counts: {
 export async function getServicesStatus(): Promise<ServicesStatusResult> {
   "use cache";
   cacheTag(CACHE_TAGS.serviceStatus);
-  cacheLife({
-    stale: 60,
-    revalidate: 120,
-    expire: 600,
-  });
 
   const fetchedAt = new Date().toISOString();
 
@@ -129,6 +148,20 @@ export async function getServicesStatus(): Promise<ServicesStatusResult> {
     (sum, s) => sum + s.activeIncidentsCount,
     0
   );
+
+  if (unknown > 0 || degraded > 0 || outage > 0) {
+    cacheLife({
+      stale: 30,
+      revalidate: 60,
+      expire: 120,
+    });
+  } else {
+    cacheLife({
+      stale: 60,
+      revalidate: 120,
+      expire: 600,
+    });
+  }
 
   return {
     services,

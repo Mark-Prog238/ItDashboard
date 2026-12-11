@@ -7,20 +7,39 @@ import type {
   ServiceStatusItem,
 } from "./types";
 
-export function stripHtmlToText(raw: unknown, maxLen = 280): string {
-  if (typeof raw !== "string") return "";
-  const withoutTags = raw
-    .replace(/<[^>]*>/g, " ")
+function decodeHtmlEntities(text: string): string {
+  return text
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const code = Number(dec);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : " ";
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : " ";
+    });
+}
+
+export function stripHtmlToText(raw: unknown, maxLen = 280): string {
+  if (typeof raw !== "string") return "";
+  const decoded = decodeHtmlEntities(raw);
+  const withoutTags = decoded
+    .replace(/<[^>]*>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  if (withoutTags.length <= maxLen) return withoutTags;
-  return `${withoutTags.slice(0, maxLen - 3)}...`;
+  if (!Number.isFinite(maxLen) || withoutTags.length <= maxLen) {
+    return withoutTags;
+  }
+  return `${withoutTags.slice(0, Math.max(3, maxLen) - 3)}...`;
 }
 
 function normalizeIsoTimestamp(raw: unknown): string | null {
@@ -38,20 +57,34 @@ export interface ParsedRssItem {
   status: string | null;
 }
 
-function extractXmlTagText(block: string, tagName: string): string {
-  const openTag = `<${tagName}`;
-  const closeTag = `</${tagName}>`;
-  const startIdx = block.toLowerCase().indexOf(openTag.toLowerCase());
-  if (startIdx === -1) return "";
-  const gtIdx = block.indexOf(">", startIdx + openTag.length);
-  if (gtIdx === -1) return "";
-  const endIdx = block.toLowerCase().indexOf(closeTag.toLowerCase(), gtIdx + 1);
-  if (endIdx === -1) return "";
-  const inner = block.slice(gtIdx + 1, endIdx).trim();
+function extractXmlTagText(
+  block: string,
+  tagName: string,
+  maxLen = 320
+): string {
+  const escaped = tagName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const openRegex = new RegExp(`<${escaped}(?=[\\s>/])[^>]*>`, "i");
+  const openMatch = openRegex.exec(block);
+  if (!openMatch) return "";
+  const contentStart = openMatch.index + openMatch[0].length;
+  const closeRegex = new RegExp(`</${escaped}\\s*>`, "i");
+  const rest = block.slice(contentStart);
+  const closeMatch = closeRegex.exec(rest);
+  if (!closeMatch) return "";
+  const inner = rest.slice(0, closeMatch.index).trim();
   const cdataRemoved = inner
     .replace(/^<!\[CDATA\[/i, "")
     .replace(/\]\]>$/i, "");
-  return stripHtmlToText(cdataRemoved, 320);
+  return stripHtmlToText(cdataRemoved, maxLen);
+}
+
+function isHtmlErrorDocument(rawXml: string): boolean {
+  const head = rawXml.trimStart().slice(0, 512).toLowerCase();
+  return (
+    head.startsWith("<!doctype html") ||
+    head.startsWith("<html") ||
+    (head.includes("<html") && head.includes("<body"))
+  );
 }
 
 export function parseRssFeedXml(rawXml: string): {
@@ -75,7 +108,9 @@ export function parseRssFeedXml(rawXml: string): {
     const title = extractXmlTagText(block, "title");
     const description = extractXmlTagText(block, "description");
     const pubDate = normalizeIsoTimestamp(extractXmlTagText(block, "pubDate"));
-    const link = sanitizeExternalHttpsUrl(extractXmlTagText(block, "link"));
+    const link = sanitizeExternalHttpsUrl(
+      extractXmlTagText(block, "link", Number.POSITIVE_INFINITY)
+    );
     const status = extractXmlTagText(block, "status") || null;
 
     if (title || description) {
@@ -119,6 +154,10 @@ export function parseRssAsServiceStatus(
   def: ServiceFeedDefinition,
   checkedAt: string
 ): ServiceStatusItem {
+  if (isHtmlErrorDocument(rawXml)) {
+    throw new Error("Upstream returned an HTML page instead of an RSS/XML feed.");
+  }
+
   const parsed = parseRssFeedXml(rawXml);
   const activeIncidents: ServiceIncident[] = [];
 
@@ -200,12 +239,12 @@ const statuspageV2Schema = z
   .loose();
 
 function mapStatuspageIndicator(indicator: string | undefined): ServiceHealthLevel {
-  const norm = (indicator ?? "none").toLowerCase();
+  const norm = (indicator ?? "").trim().toLowerCase();
   if (norm === "none") return "operational";
   if (norm === "minor") return "degraded";
   if (norm === "major" || norm === "critical") return "outage";
   if (norm === "maintenance") return "maintenance";
-  return "operational";
+  return "unknown";
 }
 
 export function parseStatuspageV2Summary(
@@ -329,7 +368,7 @@ export function parseMicrosoftPostJson(
 
   const health: ServiceHealthLevel = isHealthy
     ? "operational"
-    : statusLower.includes("outage") || statusLower.includes("Unavailable")
+    : statusLower.includes("outage") || statusLower.includes("unavailable")
     ? "outage"
     : "degraded";
 
@@ -378,7 +417,8 @@ export function parseMicrosoftWorkloadsJson(
   const incidents: ServiceIncident[] = [];
   let latestUpdated: string | null = null;
 
-  for (const rawItem of parsedJson) {
+  for (let idx = 0; idx < parsedJson.length; idx += 1) {
+    const rawItem = parsedJson[idx];
     const parsed = microsoftWorkloadItemSchema.safeParse(rawItem);
     if (!parsed.success) continue;
     const item = parsed.data;
@@ -401,7 +441,7 @@ export function parseMicrosoftWorkloadsJson(
         item.ServiceWorkloadName?.trim() ||
         def.name;
       incidents.push({
-        id: `${def.id}-${workloadName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+        id: `${def.id}-${workloadName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${idx}`,
         title:
           stripHtmlToText(item.Title ?? "") || `${workloadName}: ${st}`,
         status: st,
@@ -470,13 +510,20 @@ export function parseAzureDevOpsHealthJson(
   }
 
   const parsed = azureDevOpsHealthSchema.parse(parsedJson);
-  const rawHealth = (parsed.status?.health ?? "healthy").toLowerCase();
+  const rawHealth = (parsed.status?.health ?? "").trim().toLowerCase();
   const msg =
     stripHtmlToText(parsed.status?.message ?? "") ||
     "Everything is looking good";
 
-  let health: ServiceHealthLevel = "operational";
+  let health: ServiceHealthLevel = "unknown";
   if (
+    rawHealth === "healthy" ||
+    rawHealth === "operational" ||
+    rawHealth === "available" ||
+    rawHealth === "normal"
+  ) {
+    health = "operational";
+  } else if (
     rawHealth === "unhealthy" ||
     rawHealth === "outage" ||
     rawHealth === "critical"
@@ -555,7 +602,7 @@ export function parseGoogleCloudIncidentsJson(
   const activeIncidents: ServiceIncident[] = [];
   let latestModified: string | null = null;
 
-  for (const rawItem of rawList.slice(0, 30)) {
+  for (const rawItem of rawList) {
     const parsed = gcpIncidentItemSchema.safeParse(rawItem);
     if (!parsed.success) continue;
     const item = parsed.data;

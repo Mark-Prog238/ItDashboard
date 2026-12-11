@@ -1,5 +1,8 @@
 /* eslint-disable @next/next/no-img-element */
+"use client";
+
 import { cn } from "cn";
+import { useTranslations } from "@/lib/i18n/client";
 
 export interface BrandLogoProps {
   className?: string;
@@ -12,8 +15,11 @@ export function BrandLogo({
   className,
   imgClassName,
   showSubtitle = true,
-  subtitle = "IT Operations",
+  subtitle,
 }: BrandLogoProps) {
+  const t = useTranslations();
+  const resolvedSubtitle = subtitle ?? t("common.brandSubtitle");
+
   return (
     <div className={cn("flex items-center gap-2.5", className)}>
       <img
@@ -36,7 +42,7 @@ export function BrandLogo({
       />
       {showSubtitle ? (
         <span className="truncate border-l border-border pl-2.5 text-xs font-medium tracking-tight text-muted-foreground">
-          {subtitle}
+          {resolvedSubtitle}
         </span>
       ) : null}
     </div>

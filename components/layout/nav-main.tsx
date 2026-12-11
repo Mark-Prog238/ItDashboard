@@ -1,6 +1,6 @@
 "use client";
 
-import type * as React from "react";
+import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
@@ -23,11 +23,26 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
 } from "@/components/ui/sidebar";
-import { isSafeNavUrl } from "@/features/navbar/types";
+import { extractInternalPathname, isSafeNavUrl } from "@/features/navbar/types";
+import { useLocale } from "@/lib/i18n/client";
+import { resolveNavLabel } from "@/lib/i18n/translate";
 
-function isPathActive(pathname: string, url?: string) {
-  if (!url) return false;
-  return pathname === url || pathname.startsWith(`${url}/`);
+function normalizeRoutePath(pathname: string): string {
+  const trimmed = pathname.trim().toLowerCase().replace(/\/+$/, "");
+  return trimmed || "/";
+}
+
+function isPathMatch(currentPath: string, url?: string): string | null {
+  if (!url) return null;
+  const targetPath = extractInternalPathname(url);
+  if (!targetPath) return null;
+  if (
+    currentPath === targetPath ||
+    currentPath.startsWith(`${targetPath}/`)
+  ) {
+    return targetPath;
+  }
+  return null;
 }
 
 export interface NavMainCategoryItem {
@@ -46,17 +61,46 @@ export interface NavMainCategoryItem {
 
 export function NavMain({ items }: { items: NavMainCategoryItem[] }) {
   const pathname = usePathname();
+  const { locale, t } = useLocale();
+  const currentPath = React.useMemo(
+    () => normalizeRoutePath(pathname),
+    [pathname]
+  );
+
+  // Pick only the single longest matching route so parent & child don't both highlight.
+  const bestActiveKey = React.useMemo(() => {
+    let bestKey: string | null = null;
+    let bestLen = -1;
+
+    for (const cat of items) {
+      const catMatch = isPathMatch(currentPath, cat.url);
+      if (catMatch && catMatch.length > bestLen) {
+        bestLen = catMatch.length;
+        bestKey = `cat:${cat.id ?? cat.title}`;
+      }
+      for (const sub of cat.items ?? []) {
+        const subMatch = isPathMatch(currentPath, sub.url);
+        if (subMatch && subMatch.length > bestLen) {
+          bestLen = subMatch.length;
+          bestKey = `sub:${cat.id ?? cat.title}:${sub.id ?? sub.title}:${sub.url}`;
+        }
+      }
+    }
+    return bestKey;
+  }, [items, currentPath]);
+
+  const settingsActive = isPathMatch(currentPath, "/settings") !== null;
 
   return (
     <SidebarGroup>
-      <SidebarGroupLabel>Platform</SidebarGroupLabel>
+      <SidebarGroupLabel>{t("nav.platform")}</SidebarGroupLabel>
       <SidebarGroupAction
         render={<Link href="/settings" />}
-        title="Navbar Settings"
-        aria-label="Navbar Settings"
-        aria-current={isPathActive(pathname, "/settings") ? "page" : undefined}
+        title={t("nav.navbarSettings")}
+        aria-label={t("nav.navbarSettings")}
+        aria-current={settingsActive ? "page" : undefined}
         className={
-          isPathActive(pathname, "/settings")
+          settingsActive
             ? "bg-sidebar-accent text-sidebar-accent-foreground"
             : undefined
         }
@@ -65,11 +109,22 @@ export function NavMain({ items }: { items: NavMainCategoryItem[] }) {
       </SidebarGroupAction>
       <SidebarMenu>
         {items.map((item) => {
-          const isSubItemActive = (url: string) => isPathActive(pathname, url);
-          const isItemActive =
-            isPathActive(pathname, item.url) ||
-            item.items?.some((subItem) => isSubItemActive(subItem.url)) ===
-              true;
+          const catTitle = item.id
+            ? resolveNavLabel(item.id, item.title, locale)
+            : item.title;
+          const hasSubItems = Boolean(item.items && item.items.length > 0);
+          const catKey = `cat:${item.id ?? item.title}`;
+          const hasActiveSub =
+            item.items?.some(
+              (sub) =>
+                bestActiveKey ===
+                `sub:${item.id ?? item.title}:${sub.id ?? sub.title}:${sub.url}`
+            ) ?? false;
+          const isCatActive = bestActiveKey === catKey || hasActiveSub;
+          const isCatPage = bestActiveKey === catKey;
+
+          const safeCatUrl =
+            item.url && isSafeNavUrl(item.url) ? item.url : null;
 
           return (
             <Collapsible
@@ -77,26 +132,46 @@ export function NavMain({ items }: { items: NavMainCategoryItem[] }) {
               defaultOpen={true}
               render={<SidebarMenuItem />}
             >
-              <SidebarMenuButton
-                tooltip={item.title}
-                isActive={isItemActive}
-                aria-current={
-                  isPathActive(pathname, item.url) ? "page" : undefined
-                }
-                render={<CollapsibleTrigger />}
-              >
-                {item.icon}
-                <span>{item.title}</span>
-              </SidebarMenuButton>
-              {item.items?.length ? (
+              {hasSubItems ? (
+                <SidebarMenuButton
+                  tooltip={catTitle}
+                  isActive={isCatActive}
+                  aria-current={isCatPage ? "page" : undefined}
+                  render={<CollapsibleTrigger />}
+                >
+                  {item.icon}
+                  <span>{catTitle}</span>
+                </SidebarMenuButton>
+              ) : safeCatUrl ? (
+                <SidebarMenuButton
+                  tooltip={catTitle}
+                  isActive={isCatActive}
+                  aria-current={isCatPage ? "page" : undefined}
+                  render={<Link href={safeCatUrl} />}
+                >
+                  {item.icon}
+                  <span>{catTitle}</span>
+                </SidebarMenuButton>
+              ) : (
+                <SidebarMenuButton
+                  tooltip={catTitle}
+                  isActive={isCatActive}
+                >
+                  {item.icon}
+                  <span>{catTitle}</span>
+                </SidebarMenuButton>
+              )}
+              {hasSubItems && item.items ? (
                 <>
                   <SidebarMenuAction
                     render={<CollapsibleTrigger />}
-                    aria-label={`Toggle ${item.title}`}
+                    aria-label={t("nav.toggleItem", { title: catTitle })}
                     className="aria-expanded:rotate-90"
                   >
                     <ChevronRightIcon />
-                    <span className="sr-only">Toggle {item.title}</span>
+                    <span className="sr-only">
+                      {t("nav.toggleItem", { title: catTitle })}
+                    </span>
                   </SidebarMenuAction>
                   <CollapsibleContent>
                     <SidebarMenuSub>
@@ -104,7 +179,11 @@ export function NavMain({ items }: { items: NavMainCategoryItem[] }) {
                         if (!isSafeNavUrl(subItem.url)) {
                           return null;
                         }
-                        const isSubActive = isSubItemActive(subItem.url);
+                        const subTitle = subItem.id
+                          ? resolveNavLabel(subItem.id, subItem.title, locale)
+                          : subItem.title;
+                        const subKey = `sub:${item.id ?? item.title}:${subItem.id ?? subItem.title}:${subItem.url}`;
+                        const isSubActive = bestActiveKey === subKey;
                         const isHttpUrl =
                           subItem.url.startsWith("http://") ||
                           subItem.url.startsWith("https://");
@@ -139,7 +218,7 @@ export function NavMain({ items }: { items: NavMainCategoryItem[] }) {
                               }
                             >
                               {subItem.icon}
-                              <span>{subItem.title}</span>
+                              <span>{subTitle}</span>
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>
                         );

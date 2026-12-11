@@ -73,11 +73,13 @@ export interface HypervInventorySummary {
   onlineHosts: number;
   offlineHosts: number;
   maintenanceHosts: number;
+  decommissionedHosts: number;
   totalVms: number;
   runningVms: number;
   stoppedVms: number;
   pausedVms: number;
   maintenanceVms: number;
+  decommissionedVms: number;
   allocatedVcpu: number;
   allocatedRamGb: number;
   allocatedDiskGb: number;

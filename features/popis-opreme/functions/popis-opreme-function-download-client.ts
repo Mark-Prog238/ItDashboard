@@ -9,7 +9,7 @@ import {
 export const handleDownload = async (
   formData: PrimopredajaData,
   format: PrimopredajaFormat = "docx"
-) => {
+): Promise<string> => {
   const result = await pripraviPopisFile(formData, format);
   if (!result.ok) {
     throw new Error(result.error);
@@ -40,5 +40,6 @@ export const handleDownload = async (
   link.click();
 
   document.body.removeChild(link);
-  window.URL.revokeObjectURL(url);
+  window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+  return outputFileName;
 };

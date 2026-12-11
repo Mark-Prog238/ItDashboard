@@ -1,17 +1,17 @@
 import { z } from "zod";
 import { HYPERV_HOST_STATUSES, HYPERV_VM_STATUSES } from "./types";
 
-const IPV4_OR_CIDR_REGEX =
-  /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(\/(3[0-2]|[12]?\d))?$/;
-
-const IPV6_OR_CIDR_REGEX = /^[0-9a-fA-F:]+(\/(12[0-8]|1[01]\d|[1-9]?\d))?$/;
+const ipOrCidrSchema = z.union([
+  z.ipv4(),
+  z.ipv6(),
+  z.cidrv4(),
+  z.cidrv6(),
+]);
 
 export function isValidIpv4OrIpv6(raw: string): boolean {
   const trimmed = raw.trim();
   if (!trimmed) return false;
-  if (IPV4_OR_CIDR_REGEX.test(trimmed)) return true;
-  if (trimmed.includes(":") && IPV6_OR_CIDR_REGEX.test(trimmed)) return true;
-  return false;
+  return ipOrCidrSchema.safeParse(trimmed).success;
 }
 
 const optionalTrimmedString = (maxLen: number) =>

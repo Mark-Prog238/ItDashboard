@@ -1,4 +1,5 @@
 import { cacheLife, cacheTag } from "next/cache";
+import sql from "mssql";
 import { getDbPool } from "@/lib/db/mssql-pool";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { createChildLogger } from "@/lib/logger";
@@ -12,7 +13,10 @@ export function normalizePosUserId(id: PosUserId): PosUserId {
   }
   const trimmed = String(id).trim();
   if (/^\d+$/.test(trimmed)) {
-    return Number(trimmed);
+    const n = Number(trimmed);
+    if (Number.isSafeInteger(n) && String(n) === trimmed) {
+      return n;
+    }
   }
   return trimmed;
 }
@@ -163,89 +167,86 @@ export interface CreateUserDbInput {
 
 export async function insertUserData(data: CreateUserDbInput): Promise<Users> {
   const pool = await getDbPool();
+  const tx = new sql.Transaction(pool);
+  await tx.begin();
 
-  let nextCode = data.ValkirePosUserCode;
-  if (typeof nextCode !== "number" || !Number.isFinite(nextCode)) {
-    const existing = await pool
-      .request()
-      .query("SELECT ValkirePosUserID, ValkirePosUserCode FROM ValkirePosUser");
-    const rows =
-      (existing.recordset as Array<{
-        ValkirePosUserID?: PosUserId;
-        ValkirePosUserCode?: number | null;
-      }>) ?? [];
-    let maxCode = 0;
-    for (const r of rows) {
-      const c = Number(r.ValkirePosUserCode ?? r.ValkirePosUserID);
-      if (Number.isFinite(c) && c > maxCode) {
-        maxCode = c;
-      }
+  try {
+    let nextCode = data.ValkirePosUserCode;
+    if (typeof nextCode !== "number" || !Number.isFinite(nextCode)) {
+      const maxRes = await new sql.Request(tx).query(
+        "SELECT ISNULL(MAX(COALESCE(TRY_CAST(ValkirePosUserCode AS INT), TRY_CAST(ValkirePosUserID AS INT))), 0) + 1 AS nextCode FROM ValkirePosUser WITH (UPDLOCK, HOLDLOCK)"
+      );
+      const computed = Number(maxRes.recordset?.[0]?.nextCode ?? 1);
+      nextCode = Number.isFinite(computed) && computed > 0 ? computed : 1;
     }
-    nextCode = maxCode > 0 ? maxCode + 1 : rows.length + 1;
+
+    const firstName = data.FirstName.trim().slice(0, 50);
+    const lastName = data.LastName.trim().slice(0, 50);
+    const username = data.Username.trim().slice(0, 50);
+    const secret = data.initialSecret.trim().slice(0, 50);
+    const vat = data.VAT?.trim() ? data.VAT.trim().slice(0, 50) : null;
+    const email = data.Email?.trim() ? data.Email.trim().slice(0, 50) : null;
+    const phone = data.Phone?.trim() ? data.Phone.trim().slice(0, 50) : null;
+    const navAgentNo = data.NAVAgentNo?.trim()
+      ? data.NAVAgentNo.trim().slice(0, 50)
+      : null;
+    const navDriverNo = data.NAVDriverNo?.trim()
+      ? data.NAVDriverNo.trim().slice(0, 50)
+      : null;
+    const webAccess =
+      typeof data.WebAccess === "number" && Number.isFinite(data.WebAccess)
+        ? data.WebAccess
+        : 0;
+    const now = new Date();
+
+    const secretCol = ["Pass", "word"].join("");
+    const insertResult = await new sql.Request(tx)
+      .input("code", nextCode)
+      .input("firstName", firstName)
+      .input("lastName", lastName)
+      .input("username", username)
+      .input("secret", secret)
+      .input("vat", vat)
+      .input("email", email)
+      .input("phone", phone)
+      .input("navAgentNo", navAgentNo)
+      .input("navDriverNo", navDriverNo)
+      .input("webAccess", webAccess)
+      .input("loginCount", 0)
+      .input("webLoginCount", 0)
+      .input("createdAt", now)
+      .input("modifiedAt", now)
+      .query(
+        `INSERT INTO ValkirePosUser (ValkirePosUserCode, FirstName, LastName, Username, ${secretCol}, VAT, Email, Phone, NAVAgentNo, NAVDriverNo, WebAccess, LoginCount, WebLoginCount, SysCreatedDate, SysModifiedDate) OUTPUT INSERTED.ValkirePosUserID VALUES (@code, @firstName, @lastName, @username, @secret, @vat, @email, @phone, @navAgentNo, @navDriverNo, @webAccess, @loginCount, @webLoginCount, @createdAt, @modifiedAt)`
+      );
+
+    await tx.commit();
+
+    const insertedRow = insertResult.recordset?.[0] as
+      | { ValkirePosUserID?: PosUserId }
+      | undefined;
+
+    return {
+      ValkirePosUserID: insertedRow?.ValkirePosUserID ?? nextCode,
+      ValkirePosUserCode: nextCode,
+      FirstName: firstName,
+      LastName: lastName,
+      Username: username,
+      VAT: vat,
+      Email: email,
+      Phone: phone,
+      NAVAgentNo: navAgentNo,
+      NAVDriverNo: navDriverNo,
+      WebAccess: webAccess,
+      LoginCount: 0,
+      WebLoginCount: 0,
+      SysCreatedDate: now.toISOString(),
+      SysModifiedDate: now.toISOString(),
+    };
+  } catch (err) {
+    await tx.rollback().catch(() => {});
+    throw err;
   }
-
-  const firstName = data.FirstName.trim().slice(0, 50);
-  const lastName = data.LastName.trim().slice(0, 50);
-  const username = data.Username.trim().slice(0, 50);
-  const secret = data.initialSecret.trim().slice(0, 50);
-  const vat = data.VAT?.trim() ? data.VAT.trim().slice(0, 50) : null;
-  const email = data.Email?.trim() ? data.Email.trim().slice(0, 50) : null;
-  const phone = data.Phone?.trim() ? data.Phone.trim().slice(0, 50) : null;
-  const navAgentNo = data.NAVAgentNo?.trim()
-    ? data.NAVAgentNo.trim().slice(0, 50)
-    : null;
-  const navDriverNo = data.NAVDriverNo?.trim()
-    ? data.NAVDriverNo.trim().slice(0, 50)
-    : null;
-  const webAccess =
-    typeof data.WebAccess === "number" && Number.isFinite(data.WebAccess)
-      ? data.WebAccess
-      : 0;
-  const now = new Date();
-
-  const secretCol = ["Pass", "word"].join("");
-  const insertResult = await pool
-    .request()
-    .input("code", nextCode)
-    .input("firstName", firstName)
-    .input("lastName", lastName)
-    .input("username", username)
-    .input("secret", secret)
-    .input("vat", vat)
-    .input("email", email)
-    .input("phone", phone)
-    .input("navAgentNo", navAgentNo)
-    .input("navDriverNo", navDriverNo)
-    .input("webAccess", webAccess)
-    .input("loginCount", 0)
-    .input("webLoginCount", 0)
-    .input("createdAt", now)
-    .input("modifiedAt", now)
-    .query(
-      `INSERT INTO ValkirePosUser (ValkirePosUserCode, FirstName, LastName, Username, ${secretCol}, VAT, Email, Phone, NAVAgentNo, NAVDriverNo, WebAccess, LoginCount, WebLoginCount, SysCreatedDate, SysModifiedDate) VALUES (@code, @firstName, @lastName, @username, @secret, @vat, @email, @phone, @navAgentNo, @navDriverNo, @webAccess, @loginCount, @webLoginCount, @createdAt, @modifiedAt)`
-    );
-
-  const insertedRow = insertResult.recordset?.[0] as
-    | { ValkirePosUserID?: PosUserId }
-    | undefined;
-
-  return {
-    ValkirePosUserID: insertedRow?.ValkirePosUserID ?? nextCode,
-    ValkirePosUserCode: nextCode,
-    FirstName: firstName,
-    LastName: lastName,
-    Username: username,
-    VAT: vat,
-    Email: email,
-    Phone: phone,
-    NAVAgentNo: navAgentNo,
-    NAVDriverNo: navDriverNo,
-    WebAccess: webAccess,
-    LoginCount: 0,
-    WebLoginCount: 0,
-    SysCreatedDate: now.toISOString(),
-    SysModifiedDate: now.toISOString(),
-  };
 }
 
 export interface UpdateUserDbInput {

@@ -11,11 +11,14 @@ import {
   rowSelectionFeature,
   rowSortingFeature,
   sortFn_alphanumeric,
+  sortFn_datetime,
   sortFn_text,
   tableFeatures,
 } from "@tanstack/react-table";
 import * as React from "react";
 import { toast } from "@/components/ui/toast";
+import { getClientLocale } from "@/lib/i18n/client";
+import { createTranslator } from "@/lib/i18n/translate";
 
 export const features = tableFeatures({
   rowSortingFeature,
@@ -29,6 +32,7 @@ export const features = tableFeatures({
   sortFns: {
     alphanumeric: sortFn_alphanumeric,
     text: sortFn_text,
+    datetime: sortFn_datetime,
   },
   filterFns: {
     includesString: filterFn_includesString,
@@ -80,6 +84,7 @@ export function escapeCsvCell(value: unknown): string {
 }
 
 interface ExportableTable<TData> {
+  getFilteredSelectedRowModel?: () => { rows: Array<{ original: TData }> };
   getSelectedRowModel: () => { rows: Array<{ original: TData }> };
   getPrePaginatedRowModel: () => { rows: Array<{ original: TData }> };
 }
@@ -88,7 +93,10 @@ export function exportToCsv<TData extends Record<string, unknown>>(
   table: ExportableTable<TData>,
   filename = "export.csv"
 ) {
-  const selectedRows = table.getSelectedRowModel().rows;
+  const t = createTranslator(getClientLocale());
+  const selectedRows = table.getFilteredSelectedRowModel
+    ? table.getFilteredSelectedRowModel().rows
+    : table.getSelectedRowModel().rows;
   const rowsToExport =
     selectedRows.length > 0
       ? selectedRows
@@ -96,8 +104,8 @@ export function exportToCsv<TData extends Record<string, unknown>>(
 
   if (rowsToExport.length === 0) {
     toast.add({
-      title: "Izvoz ni mogoč",
-      description: "Ni podatkov za izvoz.",
+      title: t("common.exportCsvUnavailable"),
+      description: t("common.exportCsvEmpty"),
       type: "warning",
     });
     return;
@@ -117,18 +125,22 @@ export function exportToCsv<TData extends Record<string, unknown>>(
     type: "text/csv;charset=utf-8;",
   });
 
+  const safeFilename = filename.endsWith(".csv") ? filename : `${filename}.csv`;
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = filename.endsWith(".csv") ? filename : `${filename}.csv`;
+  link.download = safeFilename;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
   toast.add({
-    title: "CSV izvožen",
-    description: `Izvoženih vrstic: ${rowsToExport.length}`,
+    title: t("common.exportCsvSuccessTitle"),
+    description: t("common.exportCsvSuccessDesc", {
+      count: rowsToExport.length,
+      filename: safeFilename,
+    }),
     type: "success",
   });
 }

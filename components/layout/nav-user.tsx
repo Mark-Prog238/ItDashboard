@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { ChevronsUpDownIcon, LogOutIcon, SettingsIcon } from "lucide-react";
 import { authClient } from "@/features/auth/auth-client";
+import { useNavbarStore } from "@/features/navbar/stores/use-navbar-store";
+import { useTranslations } from "@/lib/i18n/client";
 import {
   Avatar,
   AvatarFallback,
@@ -33,6 +35,7 @@ export interface NavUserProfile {
 export function NavUser({ user }: { user?: NavUserProfile | null }) {
   const { isMobile } = useSidebar();
   const router = useRouter();
+  const t = useTranslations();
 
   const displayName = user?.name?.trim() || "Butan Plin IT";
   const displayEmail = user?.email?.trim() || "it@butanplin.si";
@@ -46,8 +49,14 @@ export function NavUser({ user }: { user?: NavUserProfile | null }) {
       .join("") || "BP";
 
   const signOut = async () => {
-    const res = await authClient.signOut();
-    if (!res?.error) {
+    try {
+      const res = await authClient.signOut();
+      useNavbarStore.getState().clear();
+      if (!res?.error) {
+        router.replace("/");
+      }
+    } catch {
+      useNavbarStore.getState().clear();
       router.replace("/");
     }
   };
@@ -60,7 +69,7 @@ export function NavUser({ user }: { user?: NavUserProfile | null }) {
             render={
               <SidebarMenuButton
                 size="lg"
-                aria-label="User account menu"
+                aria-label={t("nav.userMenuAria")}
                 className="aria-expanded:bg-muted aria-expanded:text-foreground"
               />
             }
@@ -103,14 +112,14 @@ export function NavUser({ user }: { user?: NavUserProfile | null }) {
             <DropdownMenuGroup>
               <DropdownMenuItem onClick={() => router.push("/settings")}>
                 <SettingsIcon />
-                Navbar Settings
+                {t("nav.settings")}
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem onClick={signOut}>
                 <LogOutIcon />
-                Log out
+                {t("nav.logout")}
               </DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>

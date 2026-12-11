@@ -58,6 +58,8 @@ import {
 import { cloneNavbarConfig } from "../default-nav";
 import { NavIcon } from "../icon-registry";
 import { useNavbarStore } from "../stores/use-navbar-store";
+import { useLocale } from "@/lib/i18n/client";
+import { resolveNavLabel } from "@/lib/i18n/translate";
 import {
     isSafeNavUrl,
     type NavbarConfig,
@@ -107,6 +109,7 @@ export function NavbarSettingsEditor({
     authorizedCatalog = [],
 }: NavbarSettingsEditorProps) {
     const router = useRouter();
+    const { locale, t } = useLocale();
     const setStoreConfig = useNavbarStore((state) => state.setConfig);
 
     const [savedSnapshot, setSavedSnapshot] = useState<NavbarConfig>(() =>
@@ -218,8 +221,8 @@ export function NavbarSettingsEditor({
         });
 
         toast.add({
-            title: "Added to navbar draft",
-            description: `${catalogItem.title} was added under ${catalogCategory.title}.`,
+            title: t("settings.savedToastTitle"),
+            description: `${resolveNavLabel(catalogItem.id, catalogItem.title, locale)} → ${resolveNavLabel(catalogCategory.id, catalogCategory.title, locale)}`,
             type: "success",
         });
     };
@@ -233,7 +236,7 @@ export function NavbarSettingsEditor({
     };
 
     const openEditCategory = (cat: NavCategoryConfig) => {
-        setCatTitle(cat.title);
+        setCatTitle(resolveNavLabel(cat.id, cat.title, locale));
         setCatIcon(cat.icon);
         setCatError(null);
         setCategoryModal({ mode: "edit", categoryId: cat.id });
@@ -243,11 +246,11 @@ export function NavbarSettingsEditor({
         e.preventDefault();
         const trimmedTitle = catTitle.trim();
         if (!trimmedTitle) {
-            setCatError("Category name is required.");
+            setCatError(t("settings.validationTitleRequired"));
             return;
         }
         if (trimmedTitle.length > 60) {
-            setCatError("Category name must be 60 characters or fewer.");
+            setCatError(t("settings.validationTitleRequired"));
             return;
         }
 
@@ -321,7 +324,7 @@ export function NavbarSettingsEditor({
     };
 
     const openEditItem = (categoryId: string, item: NavItemConfig) => {
-        setItemTitle(item.title);
+        setItemTitle(resolveNavLabel(item.id, item.title, locale));
         setItemUrl(item.url);
         setItemIcon(item.icon);
         setItemTarget(item.target);
@@ -349,28 +352,26 @@ export function NavbarSettingsEditor({
         const trimmedUrl = itemUrl.trim();
 
         if (!trimmedTitle) {
-            setItemError("Link name is required.");
+            setItemError(t("settings.validationTitleRequired"));
             return;
         }
         if (trimmedTitle.length > 60) {
-            setItemError("Link name must be 60 characters or fewer.");
+            setItemError(t("settings.validationTitleRequired"));
             return;
         }
         if (!trimmedUrl) {
-            setItemError("URL is required.");
+            setItemError(t("settings.validationUrlRequired"));
             return;
         }
         if (!isSafeNavUrl(trimmedUrl)) {
-            setItemError(
-                "Enter an internal path (e.g. /mobilepos/devices) or a valid http(s):// URL."
-            );
+            setItemError(t("settings.validationUrlInvalid"));
             return;
         }
 
         const destinationCatId =
             itemCategoryId || itemModal?.categoryId || draft.categories[0]?.id;
         if (!destinationCatId) {
-            setItemError("Please select a category.");
+            setItemError(t("settings.validationCategoryRequired"));
             return;
         }
 
@@ -506,7 +507,7 @@ export function NavbarSettingsEditor({
             const result = await saveNavbarConfigAction(draft);
             if (!result.ok) {
                 toast.add({
-                    title: "Could not save navbar",
+                    title: t("settings.saveErrorToastTitle"),
                     description: result.error,
                     type: "error",
                 });
@@ -521,14 +522,14 @@ export function NavbarSettingsEditor({
             router.refresh();
 
             toast.add({
-                title: "Navbar saved",
-                description: "Your custom sidebar has been updated and synced.",
+                title: t("settings.savedToastTitle"),
+                description: t("settings.savedToastDesc"),
                 type: "success",
             });
         } catch {
             toast.add({
-                title: "Could not save navbar",
-                description: "Unexpected error while saving settings.",
+                title: t("settings.saveErrorToastTitle"),
+                description: t("errors.somethingWentWrongDesc"),
                 type: "error",
             });
         } finally {
@@ -546,7 +547,7 @@ export function NavbarSettingsEditor({
             const result = await resetNavbarConfigAction();
             if (!result.ok) {
                 toast.add({
-                    title: "Reset failed",
+                    title: t("settings.resetErrorToastTitle"),
                     description: result.error,
                     type: "error",
                 });
@@ -562,14 +563,14 @@ export function NavbarSettingsEditor({
             router.refresh();
 
             toast.add({
-                title: "Navbar reset to default",
-                description: "Built-in categories and links have been restored.",
+                title: t("settings.resetToastTitle"),
+                description: t("settings.resetToastDesc"),
                 type: "success",
             });
         } catch {
             toast.add({
-                title: "Reset failed",
-                description: "Unexpected error while resetting settings.",
+                title: t("settings.resetErrorToastTitle"),
+                description: t("errors.somethingWentWrongDesc"),
                 type: "error",
             });
         } finally {
@@ -577,9 +578,12 @@ export function NavbarSettingsEditor({
         }
     };
 
-    const selectedCategoryLabel =
-        draft.categories.find((c) => c.id === itemCategoryId)?.title ??
-        "Select category";
+    const selectedCategory = draft.categories.find(
+        (c) => c.id === itemCategoryId
+    );
+    const selectedCategoryLabel = selectedCategory
+        ? resolveNavLabel(selectedCategory.id, selectedCategory.title, locale)
+        : t("settings.validationCategoryRequired");
 
     const opensInNewTab = itemTarget === "_blank";
 
@@ -589,26 +593,25 @@ export function NavbarSettingsEditor({
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1">
                     <div className="flex items-center gap-2.5">
-                        <h1 className="text-2xl font-semibold tracking-tight">
-                            Navbar Settings
-                        </h1>
+                        <h2 className="text-lg font-semibold tracking-tight">
+                            {t("settings.navSectionTitle")}
+                        </h2>
                         {hasUnsavedChanges ? (
                             <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400">
-                                Unsaved changes
+                                {t("settings.unsavedChanges")}
                             </span>
                         ) : isCustomized ? (
                             <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                                Custom
+                                {t("settings.customActive")}
                             </span>
                         ) : (
                             <span className="inline-flex items-center rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-                                Default
+                                {t("settings.defaultLayout")}
                             </span>
                         )}
                     </div>
                     <p className="text-sm text-muted-foreground">
-                        Add custom categories, URLs, icons, or browse authorized
-                        catalog routes and optional IT tools.
+                        {t("settings.navSectionDescription")}
                     </p>
                 </div>
 
@@ -620,7 +623,7 @@ export function NavbarSettingsEditor({
                             onClick={() => setCatalogDialogOpen(true)}
                         >
                             <Boxes aria-hidden="true" />
-                            Browse Catalog &amp; IT Tools
+                            {t("settings.addFromCatalog")}
                         </Button>
                     )}
 
@@ -630,7 +633,7 @@ export function NavbarSettingsEditor({
                         onClick={openCreateCategory}
                     >
                         <FolderPlus aria-hidden="true" />
-                        Add Category
+                        {t("settings.addCategory")}
                     </Button>
 
                     {hasUnsavedChanges && (
@@ -641,7 +644,7 @@ export function NavbarSettingsEditor({
                             disabled={saving}
                         >
                             <Undo2 aria-hidden="true" />
-                            Discard
+                            {t("common.reset")}
                         </Button>
                     )}
 
@@ -652,7 +655,7 @@ export function NavbarSettingsEditor({
                         disabled={saving || resetting}
                     >
                         <RotateCcw aria-hidden="true" />
-                        Reset to Default
+                        {t("settings.resetDefault")}
                     </Button>
 
                     <Button
@@ -665,7 +668,9 @@ export function NavbarSettingsEditor({
                         ) : (
                             <Save aria-hidden="true" />
                         )}
-                        {saving ? "Saving..." : "Save Changes"}
+                        {saving
+                            ? t("settings.savingLayout")
+                            : t("settings.saveLayout")}
                     </Button>
                 </div>
             </div>
@@ -678,12 +683,10 @@ export function NavbarSettingsEditor({
                         <Card>
                             <CardContent className="flex flex-col items-center justify-center gap-3 py-12 text-center">
                                 <p className="text-sm font-medium">
-                                    No navbar categories configured
+                                    {t("settings.emptyTitle")}
                                 </p>
                                 <p className="max-w-sm text-xs text-muted-foreground">
-                                    Create your first category to start adding internal
-                                    pages or external tool shortcuts, or reset to the
-                                    default layout.
+                                    {t("settings.emptyDescription")}
                                 </p>
                                 <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                                     <Button
@@ -691,7 +694,7 @@ export function NavbarSettingsEditor({
                                         onClick={openCreateCategory}
                                     >
                                         <FolderPlus aria-hidden="true" />
-                                        Add Category
+                                        {t("settings.addCategory")}
                                     </Button>
                                     {authorizedCatalog.length > 0 && (
                                         <Button
@@ -700,7 +703,7 @@ export function NavbarSettingsEditor({
                                             onClick={() => setCatalogDialogOpen(true)}
                                         >
                                             <Boxes aria-hidden="true" />
-                                            Browse Catalog
+                                            {t("settings.addFromCatalog")}
                                         </Button>
                                     )}
                                     <Button
@@ -709,13 +712,19 @@ export function NavbarSettingsEditor({
                                         onClick={() => setResetDialogOpen(true)}
                                     >
                                         <RotateCcw aria-hidden="true" />
-                                        Reset to Default
+                                        {t("settings.resetDefault")}
                                     </Button>
                                 </div>
                             </CardContent>
                         </Card>
                     ) : (
-                        draft.categories.map((category, catIndex) => (
+                        draft.categories.map((category, catIndex) => {
+                            const catTitleDisplay = resolveNavLabel(
+                                category.id,
+                                category.title,
+                                locale
+                            );
+                            return (
                             <FadeIn key={category.id} y={6}>
                                 <Card
                                     className={
@@ -734,17 +743,16 @@ export function NavbarSettingsEditor({
                                                 <div className="min-w-0">
                                                     <div className="flex items-center gap-2">
                                                         <CardTitle className="truncate">
-                                                            {category.title}
+                                                            {catTitleDisplay}
                                                         </CardTitle>
                                                         <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
-                                                            {category.items.length}{" "}
-                                                            {category.items.length === 1
-                                                                ? "link"
-                                                                : "links"}
+                                                            {t("settings.itemsCount", {
+                                                                count: category.items.length,
+                                                            })}
                                                         </span>
                                                         {category.hidden && (
                                                             <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
-                                                                Hidden
+                                                                {t("settings.hiddenInSidebar")}
                                                             </span>
                                                         )}
                                                     </div>
@@ -756,8 +764,8 @@ export function NavbarSettingsEditor({
                                                     type="button"
                                                     variant="ghost"
                                                     size="icon-sm"
-                                                    title="Move category up"
-                                                    aria-label={`Move ${category.title} category up`}
+                                                    title={t("settings.moveCategoryUp")}
+                                                    aria-label={t("settings.moveCategoryUp")}
                                                     disabled={catIndex === 0}
                                                     onClick={() =>
                                                         handleMoveCategory(
@@ -772,8 +780,8 @@ export function NavbarSettingsEditor({
                                                     type="button"
                                                     variant="ghost"
                                                     size="icon-sm"
-                                                    title="Move category down"
-                                                    aria-label={`Move ${category.title} category down`}
+                                                    title={t("settings.moveCategoryDown")}
+                                                    aria-label={t("settings.moveCategoryDown")}
                                                     disabled={
                                                         catIndex ===
                                                         draft.categories.length - 1
@@ -793,13 +801,13 @@ export function NavbarSettingsEditor({
                                                     size="icon-sm"
                                                     title={
                                                         category.hidden
-                                                            ? "Show category"
-                                                            : "Hide category"
+                                                            ? t("settings.showCategory")
+                                                            : t("settings.hideCategory")
                                                     }
                                                     aria-label={
                                                         category.hidden
-                                                            ? `Show ${category.title} category`
-                                                            : `Hide ${category.title} category`
+                                                            ? t("settings.showCategory")
+                                                            : t("settings.hideCategory")
                                                     }
                                                     onClick={() =>
                                                         handleToggleCategoryHidden(
@@ -817,8 +825,8 @@ export function NavbarSettingsEditor({
                                                     type="button"
                                                     variant="ghost"
                                                     size="icon-sm"
-                                                    title="Edit category"
-                                                    aria-label={`Edit ${category.title} category`}
+                                                    title={t("settings.editCategory")}
+                                                    aria-label={t("settings.editCategory")}
                                                     onClick={() =>
                                                         openEditCategory(category)
                                                     }
@@ -829,8 +837,8 @@ export function NavbarSettingsEditor({
                                                     type="button"
                                                     variant="ghost"
                                                     size="icon-sm"
-                                                    title="Delete category"
-                                                    aria-label={`Delete ${category.title} category`}
+                                                    title={t("settings.deleteCategory")}
+                                                    aria-label={t("settings.deleteCategory")}
                                                     className="text-destructive hover:text-destructive"
                                                     onClick={() =>
                                                         handleDeleteCategory(
@@ -847,12 +855,18 @@ export function NavbarSettingsEditor({
                                     <CardContent className="space-y-2">
                                         {category.items.length === 0 ? (
                                             <p className="py-3 text-center text-xs text-muted-foreground">
-                                                No links in this category yet.
+                                                {t("settings.noLinksInCategory")}
                                             </p>
                                         ) : (
                                             <div className="divide-y rounded-lg border bg-background/60">
                                                 {category.items.map(
-                                                    (item, itemIndex) => (
+                                                    (item, itemIndex) => {
+                                                        const itemTitleDisplay = resolveNavLabel(
+                                                            item.id,
+                                                            item.title,
+                                                            locale
+                                                        );
+                                                        return (
                                                         <div
                                                             key={item.id}
                                                             className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 ${
@@ -873,26 +887,24 @@ export function NavbarSettingsEditor({
                                                                 <div className="min-w-0 flex-1">
                                                                     <div className="flex items-center gap-1.5">
                                                                         <span className="truncate text-sm font-medium">
-                                                                            {
-                                                                                item.title
-                                                                            }
+                                                                            {itemTitleDisplay}
                                                                         </span>
                                                                         {item.target ===
                                                                             "_blank" && (
                                                                             <span
-                                                                                title="Opens in new tab"
+                                                                                title={t("settings.externalLinkToggle")}
                                                                                 className="inline-flex items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
                                                                             >
                                                                                 <ExternalLink
                                                                                     aria-hidden="true"
                                                                                     className="size-2.5"
                                                                                 />
-                                                                                New tab
+                                                                                {t("settings.externalBadge")}
                                                                             </span>
                                                                         )}
                                                                         {item.hidden && (
                                                                             <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
-                                                                                Hidden
+                                                                                {t("settings.hiddenInSidebar")}
                                                                             </span>
                                                                         )}
                                                                     </div>
@@ -907,8 +919,8 @@ export function NavbarSettingsEditor({
                                                                     type="button"
                                                                     variant="ghost"
                                                                     size="icon-xs"
-                                                                    title="Move link up"
-                                                                    aria-label={`Move ${item.title} link up`}
+                                                                    title={t("settings.moveItemUp")}
+                                                                    aria-label={t("settings.moveItemUp")}
                                                                     disabled={
                                                                         itemIndex ===
                                                                         0
@@ -927,8 +939,8 @@ export function NavbarSettingsEditor({
                                                                     type="button"
                                                                     variant="ghost"
                                                                     size="icon-xs"
-                                                                    title="Move link down"
-                                                                    aria-label={`Move ${item.title} link down`}
+                                                                    title={t("settings.moveItemDown")}
+                                                                    aria-label={t("settings.moveItemDown")}
                                                                     disabled={
                                                                         itemIndex ===
                                                                         category
@@ -952,13 +964,13 @@ export function NavbarSettingsEditor({
                                                                     size="icon-xs"
                                                                     title={
                                                                         item.hidden
-                                                                            ? "Show link"
-                                                                            : "Hide link"
+                                                                            ? t("settings.showItem")
+                                                                            : t("settings.hideItem")
                                                                     }
                                                                     aria-label={
                                                                         item.hidden
-                                                                            ? `Show ${item.title} link`
-                                                                            : `Hide ${item.title} link`
+                                                                            ? t("settings.showItem")
+                                                                            : t("settings.hideItem")
                                                                     }
                                                                     onClick={() =>
                                                                         handleToggleItemHidden(
@@ -977,8 +989,8 @@ export function NavbarSettingsEditor({
                                                                     type="button"
                                                                     variant="ghost"
                                                                     size="icon-xs"
-                                                                    title="Edit link"
-                                                                    aria-label={`Edit ${item.title} link`}
+                                                                    title={t("settings.editItem")}
+                                                                    aria-label={t("settings.editItem")}
                                                                     onClick={() =>
                                                                         openEditItem(
                                                                             category.id,
@@ -992,8 +1004,8 @@ export function NavbarSettingsEditor({
                                                                     type="button"
                                                                     variant="ghost"
                                                                     size="icon-xs"
-                                                                    title="Delete link"
-                                                                    aria-label={`Delete ${item.title} link`}
+                                                                    title={t("settings.deleteItem")}
+                                                                    aria-label={t("settings.deleteItem")}
                                                                     className="text-destructive hover:text-destructive"
                                                                     onClick={() =>
                                                                         handleDeleteItem(
@@ -1006,7 +1018,8 @@ export function NavbarSettingsEditor({
                                                                 </Button>
                                                             </div>
                                                         </div>
-                                                    )
+                                                        );
+                                                    }
                                                 )}
                                             </div>
                                         )}
@@ -1021,22 +1034,23 @@ export function NavbarSettingsEditor({
                                                 }
                                             >
                                                 <Plus aria-hidden="true" />
-                                                Add Link
+                                                {t("settings.addLink")}
                                             </Button>
                                         </div>
                                     </CardContent>
                                 </Card>
                             </FadeIn>
-                        ))
+                            );
+                        })
                     )}
                 </div>
 
                 {/* Right: Live Sidebar Preview */}
-                <Card className="lg:sticky lg:top-[calc(var(--header-height)+1.5rem)]">
+                <Card className="lg:sticky lg:top-[calc(var(--header-height,3.5rem)+1.5rem)]">
                     <CardHeader className="border-b">
-                        <CardTitle>Live Preview</CardTitle>
+                        <CardTitle>{t("settings.livePreviewTitle")}</CardTitle>
                         <CardDescription>
-                            Visible items in your sidebar
+                            {t("settings.livePreviewSubtitle")}
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
@@ -1053,7 +1067,7 @@ export function NavbarSettingsEditor({
                                         Butan Plin
                                     </div>
                                     <div className="text-[11px] text-muted-foreground">
-                                        Dashboard
+                                        {t("common.dashboard")}
                                     </div>
                                 </div>
                             </div>
@@ -1061,13 +1075,12 @@ export function NavbarSettingsEditor({
                             <Separator className="mb-2.5" />
 
                             <div className="px-1.5 pb-1.5 text-[11px] font-medium text-muted-foreground">
-                                Platform
+                                {t("nav.platform")}
                             </div>
 
                             {visiblePreviewCategories.length === 0 ? (
                                 <p className="px-1.5 py-4 text-xs text-muted-foreground">
-                                    All categories are currently hidden. You can always
-                                    return to Settings from your profile menu.
+                                    {t("settings.livePreviewEmpty")}
                                 </p>
                             ) : (
                                 <div className="space-y-2">
@@ -1080,7 +1093,7 @@ export function NavbarSettingsEditor({
                                                         className="size-3.5 shrink-0"
                                                     />
                                                     <span className="truncate">
-                                                        {cat.title}
+                                                        {resolveNavLabel(cat.id, cat.title, locale)}
                                                     </span>
                                                 </div>
                                                 {cat.items.length > 0 && (
@@ -1102,7 +1115,7 @@ export function NavbarSettingsEditor({
                                                                 className="size-3.5 shrink-0 text-muted-foreground"
                                                             />
                                                             <span className="truncate flex-1">
-                                                                {item.title}
+                                                                {resolveNavLabel(item.id, item.title, locale)}
                                                             </span>
                                                             {item.target ===
                                                                 "_blank" && (
@@ -1132,11 +1145,10 @@ export function NavbarSettingsEditor({
                 <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>
-                            Authorized Catalog &amp; Optional IT Tools
+                            {t("settings.catalogDialogTitle")}
                         </DialogTitle>
                         <DialogDescription>
-                            Re-add built-in dashboard pages you have permission to
-                            access, or add optional external IT tool shortcuts.
+                            {t("settings.catalogDialogDescription")}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -1155,11 +1167,11 @@ export function NavbarSettingsEditor({
                                             />
                                         </div>
                                         <span className="text-sm font-semibold">
-                                            {cat.title}
+                                            {resolveNavLabel(cat.id, cat.title, locale)}
                                         </span>
                                         {!cat.defaultVisible && (
                                             <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                                                Optional IT Tools
+                                                {t("nav.categories.it-tools")}
                                             </span>
                                         )}
                                     </div>
@@ -1183,7 +1195,7 @@ export function NavbarSettingsEditor({
                                                     <div className="min-w-0 flex-1">
                                                         <div className="flex items-center gap-1.5">
                                                             <span className="truncate text-sm font-medium">
-                                                                {item.title}
+                                                                {resolveNavLabel(item.id, item.title, locale)}
                                                             </span>
                                                             {item.target ===
                                                                 "_blank" && (
@@ -1218,12 +1230,12 @@ export function NavbarSettingsEditor({
                                                     {alreadyInDraft ? (
                                                         <>
                                                             <Check aria-hidden="true" />
-                                                            Added
+                                                            {t("settings.alreadyAdded")}
                                                         </>
                                                     ) : (
                                                         <>
                                                             <Plus aria-hidden="true" />
-                                                            Add
+                                                            {t("settings.addItemBtn")}
                                                         </>
                                                     )}
                                                 </Button>
@@ -1239,7 +1251,7 @@ export function NavbarSettingsEditor({
                         <DialogClose
                             render={
                                 <Button type="button" variant="outline">
-                                    Done
+                                    {t("common.close")}
                                 </Button>
                             }
                         />
@@ -1256,12 +1268,11 @@ export function NavbarSettingsEditor({
                     <DialogHeader>
                         <DialogTitle>
                             {categoryModal?.mode === "create"
-                                ? "Add Category"
-                                : "Edit Category"}
+                                ? t("settings.categoryDialogCreateTitle")
+                                : t("settings.categoryDialogEditTitle")}
                         </DialogTitle>
                         <DialogDescription>
-                            Categories group related pages and external links in the
-                            sidebar.
+                            {t("settings.categoryDialogDescription")}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -1274,18 +1285,20 @@ export function NavbarSettingsEditor({
                             )}
 
                             <Field>
-                                <Label htmlFor="cat-title">Category Name</Label>
+                                <Label htmlFor="cat-title">
+                                    {t("settings.categoryTitleLabel")}
+                                </Label>
                                 <Input
                                     id="cat-title"
                                     value={catTitle}
                                     onChange={(e) => setCatTitle(e.target.value)}
-                                    placeholder="e.g. Monitoring, Quick Links, HR Tools"
+                                    placeholder={t("settings.categoryTitlePlaceholder")}
                                     autoFocus
                                 />
                             </Field>
 
                             <Field>
-                                <Label>Category Icon</Label>
+                                <Label>{t("settings.iconLabel")}</Label>
                                 <IconPicker
                                     value={catIcon}
                                     onChange={setCatIcon}
@@ -1296,14 +1309,14 @@ export function NavbarSettingsEditor({
                                 <DialogClose
                                     render={
                                         <Button type="button" variant="outline">
-                                            Cancel
+                                            {t("common.cancel")}
                                         </Button>
                                     }
                                 />
                                 <Button type="submit">
                                     {categoryModal?.mode === "create"
-                                        ? "Add Category"
-                                        : "Apply Changes"}
+                                        ? t("settings.addCategory")
+                                        : t("common.apply")}
                                 </Button>
                             </DialogFooter>
                         </FieldGroup>
@@ -1320,14 +1333,11 @@ export function NavbarSettingsEditor({
                     <DialogHeader>
                         <DialogTitle>
                             {itemModal?.mode === "create"
-                                ? "Add Link"
-                                : "Edit Link"}
+                                ? t("settings.linkDialogCreateTitle")
+                                : t("settings.linkDialogEditTitle")}
                         </DialogTitle>
                         <DialogDescription>
-                            Add an internal dashboard route (e.g.{" "}
-                            <code className="text-xs">/mobilepos/devices</code>) or
-                            an external URL (e.g.{" "}
-                            <code className="text-xs">https://...</code>).
+                            {t("settings.linkDialogDescription")}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -1340,31 +1350,35 @@ export function NavbarSettingsEditor({
                             )}
 
                             <Field>
-                                <Label htmlFor="item-title">Link Name</Label>
+                                <Label htmlFor="item-title">
+                                    {t("settings.linkTitleLabel")}
+                                </Label>
                                 <Input
                                     id="item-title"
                                     value={itemTitle}
                                     onChange={(e) => setItemTitle(e.target.value)}
-                                    placeholder="e.g. Proxmox, Grafana, POS Units"
+                                    placeholder={t("settings.linkTitlePlaceholder")}
                                     autoFocus
                                 />
                             </Field>
 
                             <Field>
-                                <Label htmlFor="item-url">URL</Label>
+                                <Label htmlFor="item-url">
+                                    {t("settings.linkUrlLabel")}
+                                </Label>
                                 <Input
                                     id="item-url"
                                     value={itemUrl}
                                     onChange={(e) =>
                                         handleItemUrlChange(e.target.value)
                                     }
-                                    placeholder="/primopredaja or https://tool.butanplin.si"
+                                    placeholder={t("settings.linkUrlPlaceholder")}
                                 />
                             </Field>
 
                             {draft.categories.length > 1 && (
                                 <Field>
-                                    <Label>Category</Label>
+                                    <Label>{t("settings.linkCategoryLabel")}</Label>
                                     <Select
                                         value={itemCategoryId}
                                         onValueChange={(val) => {
@@ -1386,7 +1400,9 @@ export function NavbarSettingsEditor({
                                                         name={cat.icon}
                                                         className="size-4"
                                                     />
-                                                    <span>{cat.title}</span>
+                                                    <span>
+                                                        {resolveNavLabel(cat.id, cat.title, locale)}
+                                                    </span>
                                                 </SelectItem>
                                             ))}
                                         </SelectContent>
@@ -1400,14 +1416,14 @@ export function NavbarSettingsEditor({
                                         htmlFor="item-target-switch"
                                         className="cursor-pointer text-sm font-normal"
                                     >
-                                        Open link in a new browser tab
+                                        {t("settings.externalLinkToggle")}
                                     </Label>
                                     <button
                                         id="item-target-switch"
                                         type="button"
                                         role="switch"
                                         aria-checked={opensInNewTab}
-                                        aria-label="Open link in a new browser tab"
+                                        aria-label={t("settings.externalLinkToggle")}
                                         onClick={() => {
                                             setItemTargetTouched(true);
                                             setItemTarget(
@@ -1433,7 +1449,7 @@ export function NavbarSettingsEditor({
                             </Field>
 
                             <Field>
-                                <Label>Icon</Label>
+                                <Label>{t("settings.iconLabel")}</Label>
                                 <IconPicker
                                     value={itemIcon}
                                     onChange={setItemIcon}
@@ -1444,14 +1460,14 @@ export function NavbarSettingsEditor({
                                 <DialogClose
                                     render={
                                         <Button type="button" variant="outline">
-                                            Cancel
+                                            {t("common.cancel")}
                                         </Button>
                                     }
                                 />
                                 <Button type="submit">
                                     {itemModal?.mode === "create"
-                                        ? "Add Link"
-                                        : "Apply Changes"}
+                                        ? t("settings.addLink")
+                                        : t("common.apply")}
                                 </Button>
                             </DialogFooter>
                         </FieldGroup>
@@ -1466,21 +1482,26 @@ export function NavbarSettingsEditor({
             >
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Delete category?</DialogTitle>
+                        <DialogTitle>
+                            {t("settings.deleteCategoryConfirmTitle")}
+                        </DialogTitle>
                         <DialogDescription>
-                            &ldquo;{deleteCategoryTarget?.title}&rdquo; contains{" "}
-                            {deleteCategoryTarget?.items.length}{" "}
-                            {deleteCategoryTarget?.items.length === 1
-                                ? "link"
-                                : "links"}
-                            . Deleting it will also remove those links from your draft.
+                            {t("settings.deleteCategoryConfirmDesc", {
+                                title: deleteCategoryTarget
+                                    ? resolveNavLabel(
+                                          deleteCategoryTarget.id,
+                                          deleteCategoryTarget.title,
+                                          locale
+                                      )
+                                    : "",
+                            })}
                         </DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
                         <DialogClose
                             render={
                                 <Button type="button" variant="outline">
-                                    Cancel
+                                    {t("common.cancel")}
                                 </Button>
                             }
                         />
@@ -1489,7 +1510,7 @@ export function NavbarSettingsEditor({
                             variant="destructive"
                             onClick={confirmDeleteCategory}
                         >
-                            Delete Category
+                            {t("common.confirmDelete")}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -1499,11 +1520,9 @@ export function NavbarSettingsEditor({
             <Dialog open={resetDialogOpen} onOpenChange={setResetDialogOpen}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Reset navbar to default?</DialogTitle>
+                        <DialogTitle>{t("settings.resetConfirmTitle")}</DialogTitle>
                         <DialogDescription>
-                            This removes your personal navbar customization and
-                            restores the default Butan Plin sidebar layout for your
-                            Active Directory permissions.
+                            {t("settings.resetConfirmDesc")}
                         </DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
@@ -1514,7 +1533,7 @@ export function NavbarSettingsEditor({
                                     variant="outline"
                                     disabled={resetting}
                                 >
-                                    Cancel
+                                    {t("common.cancel")}
                                 </Button>
                             }
                         />
@@ -1532,7 +1551,9 @@ export function NavbarSettingsEditor({
                             ) : (
                                 <RotateCcw aria-hidden="true" />
                             )}
-                            {resetting ? "Resetting..." : "Reset to Default"}
+                            {resetting
+                                ? t("common.loading")
+                                : t("settings.resetDefault")}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

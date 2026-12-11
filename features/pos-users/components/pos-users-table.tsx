@@ -23,6 +23,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TablePaginationFooter } from "@/features/tables/table-footer";
+import { useTranslations } from "@/lib/i18n/client";
 import { exportToCsv, features } from "@/lib/table-features";
 import { useUserDialog } from "../stores/use-user-dialog";
 import type { Users } from "../types";
@@ -38,9 +39,17 @@ export default function UsersTable({
   canCreate?: boolean;
   canEdit?: boolean;
 }) {
+  const t = useTranslations();
+
+  React.useEffect(() => {
+    return () => {
+      useUserDialog.getState().reset();
+    };
+  }, []);
+
   const tableColumns = React.useMemo(
-    () => getUserColumns({ canEdit }),
-    [canEdit]
+    () => getUserColumns({ canEdit, t }),
+    [canEdit, t]
   );
 
   const table = useTable(
@@ -49,6 +58,7 @@ export default function UsersTable({
       features,
       columns: tableColumns,
       data,
+      getRowId: (row) => String(row.ValkirePosUserID),
       globalFilterFn: "includesString",
     },
     (state) => state
@@ -66,10 +76,10 @@ export default function UsersTable({
         <div className="flex h-9 w-full max-w-sm items-center gap-2 rounded-md border border-input bg-background px-3 shadow-xs focus-within:ring-1 focus-within:ring-ring">
           <Search className="size-4 shrink-0 text-muted-foreground" />
           <Input
-            aria-label="Search POS operators"
+            aria-label={t("posUsers.searchAria")}
             defaultValue={table.state.globalFilter ?? ""}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search all columns..."
+            placeholder={t("posUsers.searchPlaceholder")}
             className="h-full border-0 bg-transparent p-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
           />
         </div>
@@ -81,7 +91,7 @@ export default function UsersTable({
             onClick={() => exportToCsv(table, "pos-users.csv")}
           >
             <Sheet className="size-4" />
-            <span>Export CSV</span>
+            <span>{t("common.exportCsv")}</span>
           </Button>
           {canCreate ? (
             <Button
@@ -91,7 +101,7 @@ export default function UsersTable({
               onClick={() => useUserDialog.getState().openCreate()}
             >
               <CirclePlus className="size-4" />
-              <span>Add Operator</span>
+              <span>{t("posUsers.addOperator")}</span>
             </Button>
           ) : null}
         </div>
@@ -146,7 +156,7 @@ export default function UsersTable({
                   colSpan={tableColumns.length}
                   className="h-24 text-center text-muted-foreground"
                 >
-                  No results.
+                  {t("common.noResults")}
                 </TableCell>
               </TableRow>
             ) : (

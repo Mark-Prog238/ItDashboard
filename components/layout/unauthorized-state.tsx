@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import { ArrowLeft, ShieldAlert } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
@@ -8,6 +10,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { useTranslations } from "@/lib/i18n/client";
 
 export interface UnauthorizedStateProps {
   title?: string;
@@ -17,11 +20,17 @@ export interface UnauthorizedStateProps {
 }
 
 export function UnauthorizedState({
-  title = "Access Restricted",
-  description = "You do not have the required Active Directory group permissions to view this page. Contact IT Administration if you need access.",
+  title,
+  description,
   backHref = "/dashboard",
-  backLabel = "Back to Dashboard",
+  backLabel,
 }: UnauthorizedStateProps) {
+  const t = useTranslations();
+  const resolvedTitle = title ?? t("common.accessRestricted");
+  const resolvedDescription =
+    description ?? t("common.accessRestrictedDescription");
+  const resolvedBackLabel = backLabel ?? t("common.backToDashboard");
+
   return (
     <div className="flex min-h-[60vh] w-full items-center justify-center p-6">
       <Card className="w-full max-w-md border-destructive/20">
@@ -30,8 +39,8 @@ export function UnauthorizedState({
             <ShieldAlert className="size-5" aria-hidden="true" />
           </div>
           <div className="space-y-1">
-            <CardTitle>{title}</CardTitle>
-            <CardDescription>{description}</CardDescription>
+            <CardTitle>{resolvedTitle}</CardTitle>
+            <CardDescription>{resolvedDescription}</CardDescription>
           </div>
         </CardHeader>
         <CardFooter className="justify-end">
@@ -40,7 +49,7 @@ export function UnauthorizedState({
             className={buttonVariants({ variant: "outline" })}
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
-            {backLabel}
+            {resolvedBackLabel}
           </Link>
         </CardFooter>
       </Card>

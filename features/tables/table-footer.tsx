@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useLocale } from "@/lib/i18n/client";
 
 interface TablePaginationFooterProps<TData extends RowData> {
   table: ReactTable<typeof features, TData>;
@@ -23,18 +24,10 @@ interface TablePaginationFooterProps<TData extends RowData> {
 
 const STANDARD_PAGE_SIZES = [10, 20, 30, 40, 50] as const;
 
-const PAGE_SIZE_ITEMS: Record<string, string> = {
-  "10": "10",
-  "20": "20",
-  "30": "30",
-  "40": "40",
-  "50": "50",
-  all: "All",
-};
-
 export function TablePaginationFooter<TData extends RowData>({
   table,
 }: TablePaginationFooterProps<TData>) {
+  const { t, intlLocale } = useLocale();
   const { pageIndex, pageSize } = table.state.pagination;
   const filteredCount = table.getPrePaginatedRowModel().rows.length;
   const totalCount = table.options.data.length;
@@ -48,16 +41,28 @@ export function TablePaginationFooter<TData extends RowData>({
   const pageCount =
     Number.isFinite(rawPageCount) && rawPageCount > 0 ? rawPageCount : 1;
 
+  const pageSizeItems: Record<string, string> = {
+    "10": "10",
+    "20": "20",
+    "30": "30",
+    "40": "40",
+    "50": "50",
+    all: t("common.all"),
+  };
+
   return (
     <div className="flex flex-wrap items-center justify-between gap-4 px-1 pt-1">
       <div className="text-sm text-muted-foreground tabular-nums">
-        {filteredCount.toLocaleString()} of {totalCount.toLocaleString()} rows
+        {t("common.rowsOf", {
+          selected: filteredCount.toLocaleString(intlLocale),
+          total: totalCount.toLocaleString(intlLocale),
+        })}
       </div>
       <div className="flex flex-wrap items-center gap-4 sm:gap-6 lg:gap-8">
         <div className="flex items-center gap-2">
-          <p className="text-sm font-medium">Rows per page</p>
+          <p className="text-sm font-medium">{t("common.rowsPerPage")}</p>
           <Select
-            items={PAGE_SIZE_ITEMS}
+            items={pageSizeItems}
             value={selectValue}
             onValueChange={(value) => {
               if (!value) return;
@@ -80,11 +85,11 @@ export function TablePaginationFooter<TData extends RowData>({
             <SelectTrigger
               size="sm"
               className="w-20 tabular-nums"
-              aria-label="Rows per page"
+              aria-label={t("common.rowsPerPage")}
             >
               <SelectValue>
                 {(val: string | null) =>
-                  val === "all" ? "All" : (val ?? String(pageSize))
+                  val === "all" ? t("common.all") : (val ?? String(pageSize))
                 }
               </SelectValue>
             </SelectTrigger>
@@ -94,12 +99,15 @@ export function TablePaginationFooter<TData extends RowData>({
                   {size}
                 </SelectItem>
               ))}
-              <SelectItem value="all">All</SelectItem>
+              <SelectItem value="all">{t("common.all")}</SelectItem>
             </SelectContent>
           </Select>
         </div>
         <div className="flex min-w-24 items-center justify-center text-sm font-medium tabular-nums">
-          Page {pageIndex + 1} of {pageCount}
+          {t("common.pageOf", {
+            current: pageIndex + 1,
+            total: pageCount,
+          })}
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -109,9 +117,9 @@ export function TablePaginationFooter<TData extends RowData>({
             className="hidden size-8 lg:flex"
             onClick={() => table.firstPage()}
             disabled={!table.getCanPreviousPage()}
-            aria-label="Go to first page"
+            aria-label={t("common.firstPage")}
           >
-            <span className="sr-only">Go to first page</span>
+            <span className="sr-only">{t("common.firstPage")}</span>
             <ChevronsLeft />
           </Button>
           <Button
@@ -121,9 +129,9 @@ export function TablePaginationFooter<TData extends RowData>({
             className="size-8"
             onClick={() => table.previousPage()}
             disabled={!table.getCanPreviousPage()}
-            aria-label="Go to previous page"
+            aria-label={t("common.previousPage")}
           >
-            <span className="sr-only">Go to previous page</span>
+            <span className="sr-only">{t("common.previousPage")}</span>
             <ChevronLeft />
           </Button>
           <Button
@@ -133,9 +141,9 @@ export function TablePaginationFooter<TData extends RowData>({
             className="size-8"
             onClick={() => table.nextPage()}
             disabled={!table.getCanNextPage()}
-            aria-label="Go to next page"
+            aria-label={t("common.nextPage")}
           >
-            <span className="sr-only">Go to next page</span>
+            <span className="sr-only">{t("common.nextPage")}</span>
             <ChevronRight />
           </Button>
           <Button
@@ -145,9 +153,9 @@ export function TablePaginationFooter<TData extends RowData>({
             className="hidden size-8 lg:flex"
             onClick={() => table.lastPage()}
             disabled={!table.getCanLastPage()}
-            aria-label="Go to last page"
+            aria-label={t("common.lastPage")}
           >
-            <span className="sr-only">Go to last page</span>
+            <span className="sr-only">{t("common.lastPage")}</span>
             <ChevronsRight />
           </Button>
         </div>

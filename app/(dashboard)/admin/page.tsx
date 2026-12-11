@@ -28,47 +28,68 @@ import {
 } from "@/features/auth/functions/auth-ldap-helper";
 import { HypervInventoryView } from "@/features/hyperv/components/hyperv-inventory-view";
 import { getHypervInventory } from "@/features/hyperv/queries/hyperv-queries";
+import { getServerLocale } from "@/lib/i18n/server";
+import { createTranslator } from "@/lib/i18n/translate";
 
 async function AdminOverviewContent() {
-    const auth = await requireAuthorized(
-        "ADMIN_LOGS_VIEW",
-        "admin.overview.view",
-        "admin_dashboard"
-    );
+    const [auth, locale] = await Promise.all([
+        requireAuthorized(
+            "ADMIN_LOGS_VIEW",
+            "admin.overview.view",
+            "admin_dashboard"
+        ),
+        getServerLocale(),
+    ]);
+    const t = createTranslator(locale);
+
     if (!auth.ok) {
         return <UnauthorizedState />;
     }
 
+    const canViewHyperv = hasGroupsPermission("HYPERV_VIEW", auth.groups);
+    const canCreateHyperv =
+        canViewHyperv && hasGroupsPermission("HYPERV_CREATE", auth.groups);
+    const canEditHyperv =
+        canViewHyperv && hasGroupsPermission("HYPERV_EDIT", auth.groups);
+
     const [stats, hypervData] = await Promise.all([
         getAdminAuditStats(14),
-        getHypervInventory(),
+        canViewHyperv ? getHypervInventory() : Promise.resolve(null),
     ]);
     const alerts7d = stats.deniedLast7d + stats.failureOrErrorLast7d;
-    const canCreateHyperv =
-        hasGroupsPermission("HYPERV_CREATE", auth.groups) ||
-        hasGroupsPermission("ADMIN_LOGS_VIEW", auth.groups);
-    const canEditHyperv =
-        hasGroupsPermission("HYPERV_EDIT", auth.groups) ||
-        hasGroupsPermission("ADMIN_LOGS_VIEW", auth.groups);
+
+    const localizedStatusBreakdown = stats.statusBreakdown.map((item) => ({
+        ...item,
+        label: t(`auditLogs.statuses.${item.status}`),
+    }));
+    const localizedTopActions = stats.topActions.map((item) => ({
+        ...item,
+        action:
+            item.action === "No events recorded"
+                ? t("auditLogs.noEventsRecorded")
+                : item.action,
+    }));
 
     return (
         <div className="space-y-6">
             <PageHeader
-                eyebrow="Administration"
-                title="Admin, Servers & Security Audit Overview"
-                description="Manage physical servers and virtual machines (VPS/VMs), audit trail telemetry, cache invalidation controls, retention archival, and read-only JSON database snapshots."
+                eyebrow={t("admin.eyebrow")}
+                title={t("admin.overviewTitle")}
+                description={t("admin.overviewDesc")}
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                            href="/infrastructure/hyperv"
-                            className={buttonVariants({ variant: "outline" })}
-                        >
-                            <Server
-                                aria-hidden="true"
-                                className="size-4"
-                            />
-                            Full Servers &amp; VMs Page
-                        </Link>
+                        {canViewHyperv && (
+                            <Link
+                                href="/infrastructure/hyperv"
+                                className={buttonVariants({ variant: "outline" })}
+                            >
+                                <Server
+                                    aria-hidden="true"
+                                    className="size-4"
+                                />
+                                {t("nav.items.admin-servers")}
+                            </Link>
+                        )}
                         <Link
                             href="/admin/logs"
                             className={buttonVariants({ variant: "default" })}
@@ -77,7 +98,7 @@ async function AdminOverviewContent() {
                                 aria-hidden="true"
                                 className="size-4"
                             />
-                            View Audit Logs
+                            {t("nav.items.admin-logs")}
                         </Link>
                     </div>
                 }
@@ -87,36 +108,36 @@ async function AdminOverviewContent() {
                 <KpiGrid>
                     <StaggerItem>
                         <KpiCard
-                            title="Active Audit Events"
+                            title={t("admin.kpiAuditTotal")}
                             value={stats.totalActive}
-                            description={`Success rate: ${stats.successRate}%`}
+                            description={t("admin.kpiAuditTotalDesc")}
                             icon={<ShieldCheck />}
                             tone="brand"
                         />
                     </StaggerItem>
                     <StaggerItem>
                         <KpiCard
-                            title="Activity (Last 24h)"
-                            value={stats.last24hCount}
-                            description="Authenticated actions & mutations"
+                            title={t("auditLogs.statuses.success")}
+                            value={`${stats.successRate}%`}
+                            description={`${stats.last24hCount} / 24h`}
                             icon={<Activity />}
                             tone="success"
                         />
                     </StaggerItem>
                     <StaggerItem>
                         <KpiCard
-                            title="Denied & Failures (7d)"
+                            title={t("admin.kpiDenied7d")}
                             value={alerts7d}
-                            description={`${stats.deniedLast7d} denied · ${stats.failureOrErrorLast7d} failures`}
+                            description={t("admin.kpiDenied7dDesc")}
                             icon={<ShieldAlert />}
                             tone={alerts7d > 0 ? "warning" : "default"}
                         />
                     </StaggerItem>
                     <StaggerItem>
                         <KpiCard
-                            title="Archived Audit Logs"
+                            title={t("admin.kpiArchiveTotal")}
                             value={stats.totalArchived}
-                            description={`Retention policy: ${stats.retentionDays} days`}
+                            description={`${t("admin.kpiArchiveTotalDesc")} (${stats.retentionDays}d)`}
                             icon={<Archive />}
                             tone="default"
                         />
@@ -127,8 +148,8 @@ async function AdminOverviewContent() {
             <FadeIn delay={0.06}>
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     <ChartCard
-                        title="Audit Events Over Time (14 Days)"
-                        description="Daily UTC breakdown of successful, denied, and failed operations"
+                        title={t("auditLogs.chartTrendTitle")}
+                        description={t("auditLogs.chartTrendDesc")}
                     >
                         <ChartArea
                             data={stats.dailySeries}
@@ -137,17 +158,17 @@ async function AdminOverviewContent() {
                             series={[
                                 {
                                     key: "success",
-                                    label: "Success",
+                                    label: t("auditLogs.statuses.success"),
                                     color: "var(--chart-2)",
                                 },
                                 {
                                     key: "denied",
-                                    label: "Denied",
+                                    label: t("auditLogs.statuses.denied"),
                                     color: "var(--chart-1)",
                                 },
                                 {
                                     key: "failure",
-                                    label: "Failure / Error",
+                                    label: `${t("auditLogs.statuses.failure")} / ${t("auditLogs.statuses.error")}`,
                                     color: "var(--chart-4)",
                                 },
                             ]}
@@ -155,16 +176,16 @@ async function AdminOverviewContent() {
                     </ChartCard>
 
                     <ChartCard
-                        title="Audit Status Distribution"
-                        description="Cumulative events grouped by outcome status"
+                        title={t("admin.chartStatusTitle")}
+                        description={t("admin.chartStatusDesc")}
                     >
                         <ChartBar
-                            data={stats.statusBreakdown}
+                            data={localizedStatusBreakdown}
                             categoryKey="label"
                             series={[
                                 {
                                     key: "count",
-                                    label: "Events",
+                                    label: t("admin.kpiAuditTotal"),
                                     color: "var(--chart-1)",
                                 },
                             ]}
@@ -175,18 +196,18 @@ async function AdminOverviewContent() {
 
             <FadeIn delay={0.1}>
                 <ChartCard
-                    title="Top Audited Actions"
-                    description="Most frequent security and operational actions in active audit logs"
+                    title={t("admin.chartActionsTitle")}
+                    description={t("admin.chartActionsDesc")}
                 >
                     <ChartBar
-                        data={stats.topActions}
+                        data={localizedTopActions}
                         categoryKey="action"
                         layout="vertical"
                         height={220}
                         series={[
                             {
                                 key: "count",
-                                label: "Occurrences",
+                                label: t("admin.kpiAuditTotal"),
                                 color: "var(--chart-2)",
                             },
                         ]}
@@ -201,25 +222,27 @@ async function AdminOverviewContent() {
                 />
             </FadeIn>
 
-            <FadeIn delay={0.18}>
-                <section className="space-y-3 pt-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <h2 className="text-base font-semibold tracking-tight">
-                                Servers &amp; Virtual Machines (VPS / Hyper-V) Management
-                            </h2>
-                            <p className="text-xs text-muted-foreground">
-                                Register physical servers (hosts) and assign virtual machines / VPS instances on them with IP, OS, role, vCPU, and RAM.
-                            </p>
+            {canViewHyperv && hypervData && (
+                <FadeIn delay={0.18}>
+                    <section className="space-y-3 pt-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h2 className="text-base font-semibold tracking-tight">
+                                    {t("admin.hypervSectionTitle")}
+                                </h2>
+                                <p className="text-xs text-muted-foreground">
+                                    {t("admin.hypervSectionDesc")}
+                                </p>
+                            </div>
                         </div>
-                    </div>
-                    <HypervInventoryView
-                        data={hypervData}
-                        canCreate={canCreateHyperv}
-                        canEdit={canEditHyperv}
-                    />
-                </section>
-            </FadeIn>
+                        <HypervInventoryView
+                            data={hypervData}
+                            canCreate={canCreateHyperv}
+                            canEdit={canEditHyperv}
+                        />
+                    </section>
+                </FadeIn>
+            )}
         </div>
     );
 }

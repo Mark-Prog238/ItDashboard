@@ -26,9 +26,15 @@ import {
   hasGroupsPermission,
 } from "@/features/auth/functions/auth-ldap-helper";
 import { getMobilePosSummary } from "@/features/pos-devices/queries/pos-summary";
+import { getServerLocale } from "@/lib/i18n/server";
+import { createTranslator } from "@/lib/i18n/translate";
 
 async function MobilePosOverviewContent() {
-  const session = await getCachedSession();
+  const [session, locale] = await Promise.all([
+    getCachedSession(),
+    getServerLocale(),
+  ]);
+  const t = createTranslator(locale);
   const groups = session?.user?.id
     ? ((await getCachedUserGroups(session.user.id)) ?? [])
     : [];
@@ -39,8 +45,8 @@ async function MobilePosOverviewContent() {
   if (!canViewDevices && !canViewUsers) {
     return (
       <UnauthorizedState
-        title="Access Restricted — Mobile POS"
-        description="Your Active Directory account does not belong to any MobilePOS view groups."
+        title={t("common.accessRestricted")}
+        description={t("common.accessRestrictedDescription")}
       />
     );
   }
@@ -48,6 +54,7 @@ async function MobilePosOverviewContent() {
   const summary = await getMobilePosSummary({
     canViewDevices,
     canViewUsers,
+    locale,
   });
 
   const onlinePercentage =
@@ -63,9 +70,9 @@ async function MobilePosOverviewContent() {
     <div className="space-y-6">
       <FadeIn>
         <PageHeader
-          eyebrow="Category Dashboard"
-          title="Mobile POS Operations"
-          description="Real-time telemetry across Valkire MobilePOS vehicle terminals, fiscalization premises, and registered field operators."
+          eyebrow={t("mobilePos.eyebrow")}
+          title={t("mobilePos.overviewTitle")}
+          description={t("mobilePos.overviewDesc")}
           actions={
             <>
               {canViewDevices ? (
@@ -75,7 +82,7 @@ async function MobilePosOverviewContent() {
                   render={<Link href="/mobilepos/devices" />}
                 >
                   <Smartphone className="size-4" />
-                  <span>Manage POS Units</span>
+                  <span>{t("posDevices.pageTitle")}</span>
                   <ArrowRight className="size-3.5" />
                 </Button>
               ) : null}
@@ -86,7 +93,7 @@ async function MobilePosOverviewContent() {
                   render={<Link href="/mobilepos/users" />}
                 >
                   <UsersIcon className="size-4" />
-                  <span>Manage Operators</span>
+                  <span>{t("posUsers.pageTitle")}</span>
                   <ArrowRight className="size-3.5" />
                 </Button>
               ) : null}
@@ -100,27 +107,27 @@ async function MobilePosOverviewContent() {
           <>
             <StaggerItem>
               <KpiCard
-                title="Total POS Units"
+                title={t("mobilePos.kpiTotalUnits")}
                 value={summary.totalDevices}
-                description={`${summary.distinctPremises} active fiscal premises`}
+                description={t("mobilePos.kpiTotalUnitsDesc")}
                 icon={<Smartphone />}
                 tone="brand"
               />
             </StaggerItem>
             <StaggerItem>
               <KpiCard
-                title="Online Terminals"
-                value={summary.onlineDevices}
-                description={`Active IPv4 heartbeat (${onlinePercentage}%)`}
+                title={t("mobilePos.kpiWithIp")}
+                value={`${summary.onlineDevices} (${onlinePercentage}%)`}
+                description={t("mobilePos.kpiWithIpDesc")}
                 icon={<CheckCircle2 />}
                 tone="success"
               />
             </StaggerItem>
             <StaggerItem>
               <KpiCard
-                title="Fiscalization Offline"
+                title={t("mobilePos.withoutIp")}
                 value={summary.offlineDevices}
-                description="No current IPv4 session"
+                description={t("mobilePos.kpiPremisesDesc")}
                 icon={<AlertCircle />}
                 tone={summary.offlineDevices > 0 ? "warning" : "default"}
               />
@@ -132,9 +139,9 @@ async function MobilePosOverviewContent() {
           <>
             <StaggerItem>
               <KpiCard
-                title="Registered Operators"
+                title={t("mobilePos.kpiOperators")}
                 value={summary.totalUsers}
-                description={`${summary.usersWithVat} with fiscal VAT (${vatPercentage}%)`}
+                description={`${summary.usersWithVat} ${t("mobilePos.withVat")} (${vatPercentage}%)`}
                 icon={<UsersIcon />}
                 tone="brand"
               />
@@ -142,9 +149,9 @@ async function MobilePosOverviewContent() {
             {!canViewDevices ? (
               <StaggerItem>
                 <KpiCard
-                  title="Fiscal VAT Configured"
+                  title={t("mobilePos.withVat")}
                   value={summary.usersWithVat}
-                  description={`${summary.usersCompleteProfile} complete operator profiles`}
+                  description={`${summary.usersCompleteProfile} ${t("posUsers.completeProfiles")}`}
                   icon={<FileBadge />}
                   tone="success"
                 />
@@ -161,29 +168,29 @@ async function MobilePosOverviewContent() {
         {canViewDevices ? (
           <>
             <ChartCard
-              title="POS Units Connectivity Status"
-              description="Online IPv4 heartbeat vs fiscalization offline units"
+              title={t("mobilePos.chartActivityTitle")}
+              description={t("mobilePos.chartActivityDesc")}
               action={
                 <Button
                   variant="ghost"
                   size="sm"
                   render={<Link href="/mobilepos/devices" />}
                 >
-                  <span>View units</span>
+                  <span>{t("dashboard.viewDetails")}</span>
                   <ArrowRight className="size-3.5" />
                 </Button>
               }
             >
               <ChartDonut
                 height={240}
-                centerLabel="units"
+                centerLabel={t("mobilePos.unitsCount")}
                 data={summary.deviceStatusSlices}
               />
             </ChartCard>
 
             <ChartCard
-              title="Terminals by Fiscal Business Premise"
-              description="Online and offline units grouped by FiscBusinessPremiseID"
+              title={t("mobilePos.chartPremiseTitle")}
+              description={t("mobilePos.chartPremiseDesc")}
             >
               <ChartBar
                 height={240}
@@ -193,12 +200,12 @@ async function MobilePosOverviewContent() {
                 series={[
                   {
                     key: "online",
-                    label: "Online",
+                    label: t("mobilePos.kpiWithIp"),
                     color: "var(--chart-2)",
                   },
                   {
                     key: "offline",
-                    label: "Offline",
+                    label: t("mobilePos.withoutIp"),
                     color: "var(--chart-1)",
                   },
                 ]}
@@ -209,8 +216,8 @@ async function MobilePosOverviewContent() {
 
         {canViewUsers ? (
           <ChartCard
-            title="POS Operators & Fiscal Compliance"
-            description="Total registered operators, VAT tax ID readiness, and profile completeness"
+            title={t("mobilePos.chartOperatorsTitle")}
+            description={t("mobilePos.chartOperatorsDesc")}
             className={canViewDevices ? "lg:col-span-2" : undefined}
             action={
               <Button
@@ -218,7 +225,7 @@ async function MobilePosOverviewContent() {
                 size="sm"
                 render={<Link href="/mobilepos/users" />}
               >
-                <span>View operators</span>
+                <span>{t("dashboard.viewDetails")}</span>
                 <ArrowRight className="size-3.5" />
               </Button>
             }
@@ -230,7 +237,7 @@ async function MobilePosOverviewContent() {
               series={[
                 {
                   key: "count",
-                  label: "Operators",
+                  label: t("mobilePos.operatorsCount"),
                   color: "var(--chart-1)",
                 },
               ]}

@@ -10,7 +10,7 @@ export const MAX_AUDIT_RETENTION_DAYS = 3650;
 export const DEFAULT_ARCHIVE_BATCH_SIZE = 5000;
 
 export interface ArchivedAuditLogRow extends AuditLogRow {
-    archivedAt: string;
+    archivedAt: string | null;
 }
 
 export interface ArchiveAuditLogsOptions {
@@ -35,6 +35,7 @@ export interface ExportAuditArchiveNdjsonOptions {
 export interface ExportAuditArchiveNdjsonResult {
     ndjson: string;
     count: number;
+    truncated: boolean;
     exportedAt: string;
 }
 
@@ -143,7 +144,7 @@ interface RawArchivedDbRow {
     status: AuditStatus;
     details: Record<string, unknown> | null;
     ip_address: string | null;
-    archived_at?: Date | string;
+    archived_at?: Date | string | null;
 }
 
 function mapArchivedRow(row: RawArchivedDbRow): ArchivedAuditLogRow {
@@ -162,11 +163,11 @@ function mapArchivedRow(row: RawArchivedDbRow): ArchivedAuditLogRow {
         details: row.details ?? null,
         ipAddress: row.ip_address,
         archivedAt:
-            row.archived_at instanceof Date
-                ? row.archived_at.toISOString()
-                : row.archived_at
-                  ? String(row.archived_at)
-                  : new Date().toISOString(),
+            row.archived_at == null
+                ? null
+                : row.archived_at instanceof Date
+                  ? row.archived_at.toISOString()
+                  : String(row.archived_at),
     };
 }
 
@@ -318,10 +319,13 @@ export async function exportAuditArchiveNdjson(
         ORDER BY created_at DESC, id DESC
         LIMIT $1
         `,
-        [limit]
+        [limit + 1]
     );
 
-    const mappedRows: ArchivedAuditLogRow[] = archiveRes.rows.map(mapArchivedRow);
+    let truncated = archiveRes.rows.length > limit;
+    const mappedRows: ArchivedAuditLogRow[] = archiveRes.rows
+        .slice(0, limit)
+        .map(mapArchivedRow);
 
     if (options.includeActive && mappedRows.length < limit) {
         const remaining = limit - mappedRows.length;
@@ -338,14 +342,19 @@ export async function exportAuditArchiveNdjson(
                 status,
                 details,
                 ip_address,
-                NOW() AS archived_at
+                NULL::timestamptz AS archived_at
             FROM audit_logs
             ORDER BY created_at DESC, id DESC
             LIMIT $1
             `,
-            [remaining]
+            [remaining + 1]
         );
-        mappedRows.push(...activeRes.rows.map(mapArchivedRow));
+        if (activeRes.rows.length > remaining) {
+            truncated = true;
+        }
+        mappedRows.push(
+            ...activeRes.rows.slice(0, remaining).map(mapArchivedRow)
+        );
     }
 
     const exportedAt = new Date().toISOString();
@@ -353,6 +362,7 @@ export async function exportAuditArchiveNdjson(
         return {
             ndjson: "",
             count: 0,
+            truncated: false,
             exportedAt,
         };
     }
@@ -361,6 +371,7 @@ export async function exportAuditArchiveNdjson(
     return {
         ndjson,
         count: mappedRows.length,
+        truncated,
         exportedAt,
     };
 }

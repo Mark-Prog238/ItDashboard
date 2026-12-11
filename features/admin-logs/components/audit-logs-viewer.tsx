@@ -6,6 +6,7 @@ import {
     AlertCircle,
     ChevronLeft,
     ChevronRight,
+    Copy,
     Eye,
     Filter,
     Loader2,
@@ -49,6 +50,9 @@ import {
     TableRow,
 } from "@/components/ui/table";
 import type { AuditLogRow, AuditStatus } from "@/lib/audit";
+import { toast } from "@/components/ui/toast";
+import { copyTextWithFallback } from "@/features/actions/actions-copy";
+import { useTranslations } from "@/lib/i18n/client";
 import type { ValidatedAuditLogSearchParams } from "../types";
 
 interface AuditLogsViewerProps {
@@ -69,14 +73,6 @@ const STATUS_BADGE_CLASSES: Record<AuditStatus, string> = {
     error: "bg-destructive/15 text-destructive border-destructive/25",
 };
 
-const STATUS_LABELS: Record<string, string> = {
-    all: "All statuses",
-    success: "Success",
-    denied: "Denied",
-    failure: "Failure",
-    error: "Error",
-};
-
 function formatTimestamp(iso: string): string {
     try {
         const d = new Date(iso);
@@ -87,6 +83,89 @@ function formatTimestamp(iso: string): string {
     }
 }
 
+function buildDiagnosticSummary(details: Record<string, unknown> | null): string {
+    if (!details) return "—";
+    const parts: string[] = [];
+    if (typeof details.reason === "string" && details.reason.trim()) {
+        parts.push(details.reason.trim());
+    }
+    if (typeof details.adCode === "string" && details.adCode.trim()) {
+        parts.push(`AD:${details.adCode.trim()}`);
+    }
+    if (typeof details.permission === "string" && details.permission.trim()) {
+        parts.push(details.permission.trim());
+    }
+    if (typeof details.error === "string" && details.error.trim()) {
+        parts.push(details.error.trim().slice(0, 72));
+    } else if (
+        typeof details.errorMessage === "string" &&
+        details.errorMessage.trim()
+    ) {
+        parts.push(details.errorMessage.trim().slice(0, 72));
+    } else if (
+        typeof details.ldapMessage === "string" &&
+        details.ldapMessage.trim()
+    ) {
+        parts.push(details.ldapMessage.trim().slice(0, 72));
+    }
+    if (typeof details.durationMs === "number") {
+        parts.push(`${details.durationMs}ms`);
+    }
+    return parts.length > 0 ? parts.join(" · ") : "—";
+}
+
+function extractHighlightChips(
+    details: Record<string, unknown> | null,
+    t: ReturnType<typeof useTranslations>
+): { label: string; value: string }[] {
+    if (!details) return [];
+    const chips: { label: string; value: string }[] = [];
+    if (typeof details.reason === "string" && details.reason.trim()) {
+        chips.push({ label: t("auditLogs.summaryReason"), value: details.reason });
+    }
+    if (typeof details.adCode === "string" && details.adCode.trim()) {
+        const desc =
+            typeof details.adCodeDescription === "string" &&
+            details.adCodeDescription
+                ? ` (${details.adCodeDescription})`
+                : "";
+        chips.push({
+            label: t("auditLogs.summaryAdCode"),
+            value: `${details.adCode}${desc}`,
+        });
+    }
+    if (typeof details.error === "string" && details.error.trim()) {
+        chips.push({ label: t("auditLogs.summaryError"), value: details.error });
+    } else if (
+        typeof details.errorMessage === "string" &&
+        details.errorMessage.trim()
+    ) {
+        chips.push({
+            label: t("auditLogs.summaryError"),
+            value: details.errorMessage,
+        });
+    }
+    if (typeof details.permission === "string" && details.permission.trim()) {
+        chips.push({
+            label: t("auditLogs.summaryPermission"),
+            value: details.permission,
+        });
+    }
+    if (typeof details.durationMs === "number") {
+        chips.push({
+            label: t("auditLogs.summaryDuration"),
+            value: `${details.durationMs} ms`,
+        });
+    }
+    if (typeof details.userAgent === "string" && details.userAgent.trim()) {
+        chips.push({
+            label: t("auditLogs.summaryUserAgent"),
+            value: details.userAgent.slice(0, 90),
+        });
+    }
+    return chips;
+}
+
 export function AuditLogsViewer({
     rows,
     total,
@@ -95,10 +174,13 @@ export function AuditLogsViewer({
     distinctActions,
     filters,
 }: AuditLogsViewerProps) {
+    const t = useTranslations();
     const router = useRouter();
     const pathname = usePathname();
     const [isPending, startTransition] = useTransition();
 
+    const filtersKey = `${filters.search}|${filters.user}|${filters.action || "all"}|${filters.status || "all"}|${filters.dateFrom ?? ""}|${filters.dateTo ?? ""}`;
+    const [prevFiltersKey, setPrevFiltersKey] = useState(filtersKey);
     const [search, setSearch] = useState(filters.search);
     const [user, setUser] = useState(filters.user);
     const [action, setAction] = useState(filters.action || "all");
@@ -107,28 +189,52 @@ export function AuditLogsViewer({
     const [dateTo, setDateTo] = useState(filters.dateTo ?? "");
     const [selectedRow, setSelectedRow] = useState<AuditLogRow | null>(null);
 
+    if (prevFiltersKey !== filtersKey) {
+        setPrevFiltersKey(filtersKey);
+        setSearch(filters.search);
+        setUser(filters.user);
+        setAction(filters.action || "all");
+        setStatus(filters.status || "all");
+        setDateFrom(filters.dateFrom ?? "");
+        setDateTo(filters.dateTo ?? "");
+    }
+
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
     const startItem = total === 0 ? 0 : (page - 1) * pageSize + 1;
     const endItem = Math.min(total, page * pageSize);
 
-    const pushQuery = (overrides: {
-        search?: string;
-        user?: string;
-        action?: string;
-        status?: string;
-        dateFrom?: string;
-        dateTo?: string;
-        page?: number;
-        pageSize?: number;
-    }) => {
+    const pushQuery = (
+        overrides: {
+            search?: string;
+            user?: string;
+            action?: string;
+            status?: string;
+            dateFrom?: string;
+            dateTo?: string;
+            page?: number;
+            pageSize?: number;
+        },
+        source: "form" | "committed" = "form"
+    ) => {
         const params = new URLSearchParams();
 
-        const nextSearch = (overrides.search ?? search).trim();
-        const nextUser = (overrides.user ?? user).trim();
-        const nextAction = overrides.action ?? action;
-        const nextStatus = overrides.status ?? status;
-        const nextDateFrom = (overrides.dateFrom ?? dateFrom).trim();
-        const nextDateTo = (overrides.dateTo ?? dateTo).trim();
+        const baseSearch = source === "committed" ? filters.search : search;
+        const baseUser = source === "committed" ? filters.user : user;
+        const baseAction =
+            source === "committed" ? filters.action || "all" : action;
+        const baseStatus =
+            source === "committed" ? filters.status || "all" : status;
+        const baseDateFrom =
+            source === "committed" ? filters.dateFrom ?? "" : dateFrom;
+        const baseDateTo =
+            source === "committed" ? filters.dateTo ?? "" : dateTo;
+
+        const nextSearch = (overrides.search ?? baseSearch).trim();
+        const nextUser = (overrides.user ?? baseUser).trim();
+        const nextAction = overrides.action ?? baseAction;
+        const nextStatus = overrides.status ?? baseStatus;
+        const nextDateFrom = (overrides.dateFrom ?? baseDateFrom).trim();
+        const nextDateTo = (overrides.dateTo ?? baseDateTo).trim();
         const nextPage = overrides.page ?? 1;
         const nextPageSize = overrides.pageSize ?? pageSize;
 
@@ -149,7 +255,7 @@ export function AuditLogsViewer({
 
     const handleApplyFilters = (e: React.FormEvent) => {
         e.preventDefault();
-        pushQuery({ page: 1 });
+        pushQuery({ page: 1 }, "form");
     };
 
     const handleResetFilters = () => {
@@ -164,19 +270,45 @@ export function AuditLogsViewer({
         });
     };
 
-    const selectedActionLabel =
-        action === "all" ? "All actions" : action;
-    const selectedStatusLabel =
-        STATUS_LABELS[status] ?? "All statuses";
+    const statusLabelMap: Record<string, string> = {
+        all: t("auditLogs.statusAll"),
+        success: t("auditLogs.statuses.success"),
+        denied: t("auditLogs.statuses.denied"),
+        failure: t("auditLogs.statuses.failure"),
+        error: t("auditLogs.statuses.error"),
+    };
+
+    const selectedActionLabel = action === "all" ? t("common.all") : action;
+    const selectedStatusLabel = statusLabelMap[status] ?? t("auditLogs.statusAll");
+
+    const localizedWarnings = filters.warnings.map((w) => {
+        if (w.includes('"From"') || w.includes("dateFrom"))
+            return t("auditLogs.warnings.invalidDateFrom");
+        if (w.includes('"To"') || w.includes("dateTo"))
+            return t("auditLogs.warnings.invalidDateTo");
+        if (w.includes("status")) return t("auditLogs.warnings.invalidStatus");
+        if (
+            w.includes("after end date") ||
+            w.includes("inverted") ||
+            w.includes("swapped") ||
+            w.includes("before")
+        )
+            return t("auditLogs.warnings.swappedDates");
+        return w;
+    });
+
+    const detailChips = selectedRow
+        ? extractHighlightChips(selectedRow.details, t)
+        : [];
 
     return (
         <div className="space-y-4">
-            {filters.warnings.length > 0 && (
+            {localizedWarnings.length > 0 && (
                 <Alert>
                     <AlertCircle aria-hidden="true" className="size-4" />
-                    <AlertTitle>Filter notice</AlertTitle>
+                    <AlertTitle>{t("auditLogs.filterNoticeTitle")}</AlertTitle>
                     <AlertDescription>
-                        {filters.warnings.join(" ")}
+                        {localizedWarnings.join(" ")}
                     </AlertDescription>
                 </Alert>
             )}
@@ -191,11 +323,15 @@ export function AuditLogsViewer({
                                 className="size-4 text-primary"
                             />
                             <CardTitle className="text-sm">
-                                Search &amp; Filter Audit Trail
+                                {t("auditLogs.filtersTitle")}
                             </CardTitle>
                         </div>
                         <CardDescription className="text-xs tabular-nums">
-                            {total} matching event{total === 1 ? "" : "s"}
+                            {t("auditLogs.showingRange", {
+                                start: startItem,
+                                end: endItem,
+                                total,
+                            })}
                         </CardDescription>
                     </div>
                 </CardHeader>
@@ -204,7 +340,7 @@ export function AuditLogsViewer({
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                             <div className="space-y-1.5 xl:col-span-2">
                                 <Label htmlFor="audit-search">
-                                    Keyword Search
+                                    {t("auditLogs.searchLabel")}
                                 </Label>
                                 <div className="relative">
                                     <Search
@@ -217,7 +353,9 @@ export function AuditLogsViewer({
                                         onChange={(e) =>
                                             setSearch(e.target.value)
                                         }
-                                        placeholder="Action, email, resource, IP, details..."
+                                        placeholder={t(
+                                            "auditLogs.searchPlaceholder"
+                                        )}
                                         className="pl-8"
                                     />
                                 </div>
@@ -225,19 +363,19 @@ export function AuditLogsViewer({
 
                             <div className="space-y-1.5">
                                 <Label htmlFor="audit-user">
-                                    User Email / ID
+                                    {t("auditLogs.userLabel")}
                                 </Label>
                                 <Input
                                     id="audit-user"
                                     value={user}
                                     onChange={(e) => setUser(e.target.value)}
-                                    placeholder="e.g. admin@butanplin.si"
+                                    placeholder={t("auditLogs.userPlaceholder")}
                                 />
                             </div>
 
                             <div className="space-y-1.5">
                                 <Label htmlFor="audit-action-select">
-                                    Action
+                                    {t("auditLogs.actionLabel")}
                                 </Label>
                                 <Select
                                     value={action}
@@ -255,7 +393,7 @@ export function AuditLogsViewer({
                                     </SelectTrigger>
                                     <SelectContent>
                                         <SelectItem value="all">
-                                            All actions
+                                            {t("common.all")}
                                         </SelectItem>
                                         {distinctActions.map((act) => (
                                             <SelectItem key={act} value={act}>
@@ -268,7 +406,7 @@ export function AuditLogsViewer({
 
                             <div className="space-y-1.5">
                                 <Label htmlFor="audit-status-select">
-                                    Status
+                                    {t("auditLogs.statusLabel")}
                                 </Label>
                                 <Select
                                     value={status}
@@ -286,19 +424,19 @@ export function AuditLogsViewer({
                                     </SelectTrigger>
                                     <SelectContent>
                                         <SelectItem value="all">
-                                            All statuses
+                                            {t("auditLogs.statusAll")}
                                         </SelectItem>
                                         <SelectItem value="success">
-                                            Success
+                                            {t("auditLogs.statuses.success")}
                                         </SelectItem>
                                         <SelectItem value="denied">
-                                            Denied
+                                            {t("auditLogs.statuses.denied")}
                                         </SelectItem>
                                         <SelectItem value="failure">
-                                            Failure
+                                            {t("auditLogs.statuses.failure")}
                                         </SelectItem>
                                         <SelectItem value="error">
-                                            Error
+                                            {t("auditLogs.statuses.error")}
                                         </SelectItem>
                                     </SelectContent>
                                 </Select>
@@ -306,7 +444,9 @@ export function AuditLogsViewer({
 
                             <div className="grid grid-cols-2 gap-2">
                                 <div className="space-y-1.5">
-                                    <Label htmlFor="audit-date-from">From</Label>
+                                    <Label htmlFor="audit-date-from">
+                                        {t("auditLogs.dateFromLabel")}
+                                    </Label>
                                     <Input
                                         id="audit-date-from"
                                         type="date"
@@ -318,7 +458,9 @@ export function AuditLogsViewer({
                                     />
                                 </div>
                                 <div className="space-y-1.5">
-                                    <Label htmlFor="audit-date-to">To</Label>
+                                    <Label htmlFor="audit-date-to">
+                                        {t("auditLogs.dateToLabel")}
+                                    </Label>
                                     <Input
                                         id="audit-date-to"
                                         type="date"
@@ -341,7 +483,7 @@ export function AuditLogsViewer({
                                 disabled={isPending}
                             >
                                 <RotateCcw aria-hidden="true" />
-                                Reset Filters
+                                {t("auditLogs.resetBtn")}
                             </Button>
                             <Button
                                 type="submit"
@@ -356,7 +498,7 @@ export function AuditLogsViewer({
                                 ) : (
                                     <Search aria-hidden="true" />
                                 )}
-                                Apply Filters
+                                {t("auditLogs.applyBtn")}
                             </Button>
                         </div>
                     </form>
@@ -371,32 +513,36 @@ export function AuditLogsViewer({
                             <TableHeader>
                                 <TableRow>
                                     <TableHead className="w-44">
-                                        Timestamp (UTC)
+                                        {t("auditLogs.colTimestamp")}
                                     </TableHead>
                                     <TableHead className="w-28">
-                                        Status
+                                        {t("auditLogs.colStatus")}
                                     </TableHead>
-                                    <TableHead>Actor</TableHead>
-                                    <TableHead>Action</TableHead>
-                                    <TableHead>Resource</TableHead>
+                                    <TableHead>{t("auditLogs.colActor")}</TableHead>
+                                    <TableHead>{t("auditLogs.colAction")}</TableHead>
+                                    <TableHead>
+                                        {t("auditLogs.colResource")}
+                                    </TableHead>
+                                    <TableHead>
+                                        {t("auditLogs.colSummary")}
+                                    </TableHead>
                                     <TableHead className="w-32">
-                                        IP Address
+                                        {t("auditLogs.colIp")}
                                     </TableHead>
                                     <TableHead className="w-24 text-right">
-                                        Details
+                                        {t("auditLogs.colDetails")}
                                     </TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 <AnimatePresence initial={false}>
                                     {rows.length === 0 ? (
-                                        <TableRow>
+                                        <TableRow key="empty-audit-row">
                                             <TableCell
-                                                colSpan={7}
+                                                colSpan={8}
                                                 className="py-10 text-center text-sm text-muted-foreground"
                                             >
-                                                No audit log events match the
-                                                selected filters.
+                                                {t("auditLogs.emptyState")}
                                             </TableCell>
                                         </TableRow>
                                     ) : (
@@ -416,20 +562,24 @@ export function AuditLogsViewer({
                                                 </TableCell>
                                                 <TableCell>
                                                     <span
-                                                        className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium capitalize ${
+                                                        className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium ${
                                                             STATUS_BADGE_CLASSES[
                                                                 row.status
                                                             ] ??
                                                             "bg-muted text-muted-foreground"
                                                         }`}
                                                     >
-                                                        {row.status}
+                                                        {statusLabelMap[
+                                                            row.status
+                                                        ] ?? row.status}
                                                     </span>
                                                 </TableCell>
                                                 <TableCell className="max-w-52 truncate text-xs">
                                                     <div className="truncate font-medium">
                                                         {row.userEmail ??
-                                                            "System / Anonymous"}
+                                                            t(
+                                                                "auditLogs.systemActor"
+                                                            )}
                                                     </div>
                                                     {row.userId && (
                                                         <div className="truncate font-mono text-[11px] text-muted-foreground">
@@ -442,7 +592,7 @@ export function AuditLogsViewer({
                                                         {row.action}
                                                     </code>
                                                 </TableCell>
-                                                <TableCell className="max-w-48 truncate text-xs">
+                                                <TableCell className="max-w-44 truncate text-xs">
                                                     <span className="font-medium">
                                                         {row.resourceType}
                                                     </span>
@@ -450,6 +600,11 @@ export function AuditLogsViewer({
                                                         <span className="ml-1 font-mono text-muted-foreground">
                                                             #{row.resourceId}
                                                         </span>
+                                                    )}
+                                                </TableCell>
+                                                <TableCell className="max-w-64 truncate font-mono text-[11px] text-muted-foreground">
+                                                    {buildDiagnosticSummary(
+                                                        row.details
                                                     )}
                                                 </TableCell>
                                                 <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">
@@ -460,13 +615,15 @@ export function AuditLogsViewer({
                                                         type="button"
                                                         variant="ghost"
                                                         size="sm"
-                                                        aria-label={`Inspect details for audit event ${row.id}`}
+                                                        aria-label={`${t("auditLogs.inspectBtn")} #${row.id}`}
                                                         onClick={() =>
                                                             setSelectedRow(row)
                                                         }
                                                     >
                                                         <Eye aria-hidden="true" />
-                                                        Inspect
+                                                        {t(
+                                                            "auditLogs.inspectBtn"
+                                                        )}
                                                     </Button>
                                                 </TableCell>
                                             </motion.tr>
@@ -480,38 +637,33 @@ export function AuditLogsViewer({
                     {/* Pagination Footer */}
                     <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-xs text-muted-foreground">
                         <div className="tabular-nums">
-                            Showing{" "}
-                            <span className="font-medium text-foreground">
-                                {startItem}
-                            </span>
-                            –
-                            <span className="font-medium text-foreground">
-                                {endItem}
-                            </span>{" "}
-                            of{" "}
-                            <span className="font-medium text-foreground">
-                                {total}
-                            </span>{" "}
-                            events
+                            {t("auditLogs.showingRange", {
+                                start: startItem,
+                                end: endItem,
+                                total,
+                            })}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
                             <div className="flex items-center gap-1.5">
-                                <span>Rows:</span>
+                                <span>{t("common.rowsPerPage")}:</span>
                                 <Select
                                     value={String(pageSize)}
                                     onValueChange={(val) => {
                                         const nextSize = Number(val);
                                         if (Number.isFinite(nextSize)) {
-                                            pushQuery({
-                                                page: 1,
-                                                pageSize: nextSize,
-                                            });
+                                            pushQuery(
+                                                {
+                                                    page: 1,
+                                                    pageSize: nextSize,
+                                                },
+                                                "committed"
+                                            );
                                         }
                                     }}
                                 >
                                     <SelectTrigger
-                                        aria-label="Rows per page"
+                                        aria-label={t("common.rowsPerPage")}
                                         className="h-8 w-20"
                                     >
                                         <SelectValue>
@@ -528,7 +680,10 @@ export function AuditLogsViewer({
                             </div>
 
                             <span className="tabular-nums">
-                                Page {page} of {totalPages}
+                                {t("common.pageOf", {
+                                    current: page,
+                                    total: totalPages,
+                                })}
                             </span>
 
                             <div className="flex items-center gap-1">
@@ -536,10 +691,13 @@ export function AuditLogsViewer({
                                     type="button"
                                     variant="outline"
                                     size="icon-sm"
-                                    aria-label="Previous page"
+                                    aria-label={t("common.previousPage")}
                                     disabled={page <= 1 || isPending}
                                     onClick={() =>
-                                        pushQuery({ page: Math.max(1, page - 1) })
+                                        pushQuery(
+                                            { page: Math.max(1, page - 1) },
+                                            "committed"
+                                        )
                                     }
                                 >
                                     <ChevronLeft aria-hidden="true" />
@@ -548,12 +706,18 @@ export function AuditLogsViewer({
                                     type="button"
                                     variant="outline"
                                     size="icon-sm"
-                                    aria-label="Next page"
+                                    aria-label={t("common.nextPage")}
                                     disabled={page >= totalPages || isPending}
                                     onClick={() =>
-                                        pushQuery({
-                                            page: Math.min(totalPages, page + 1),
-                                        })
+                                        pushQuery(
+                                            {
+                                                page: Math.min(
+                                                    totalPages,
+                                                    page + 1
+                                                ),
+                                            },
+                                            "committed"
+                                        )
                                     }
                                 >
                                     <ChevronRight aria-hidden="true" />
@@ -572,12 +736,12 @@ export function AuditLogsViewer({
                 <DialogContent className="sm:max-w-xl">
                     <DialogHeader>
                         <DialogTitle>
-                            Audit Event #{selectedRow?.id}
+                            {t("auditLogs.dialogTitle")} #{selectedRow?.id}
                         </DialogTitle>
                         <DialogDescription>
                             {selectedRow
-                                ? `${selectedRow.action} on ${selectedRow.resourceType} (${formatTimestamp(selectedRow.createdAt)})`
-                                : "Event metadata and structured payload"}
+                                ? `${selectedRow.action} · ${selectedRow.resourceType} (${formatTimestamp(selectedRow.createdAt)})`
+                                : t("auditLogs.dialogDesc")}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -586,31 +750,36 @@ export function AuditLogsViewer({
                             <div className="grid grid-cols-2 gap-2 rounded-lg border bg-muted/30 p-3">
                                 <div>
                                     <span className="text-muted-foreground">
-                                        Actor:
+                                        {t("auditLogs.detailActor")}:
                                     </span>{" "}
                                     <span className="font-medium">
-                                        {selectedRow.userEmail ?? "Anonymous"}
+                                        {selectedRow.userEmail ??
+                                            t("auditLogs.systemActor")}
                                     </span>
                                 </div>
                                 <div>
                                     <span className="text-muted-foreground">
-                                        Status:
+                                        {t("auditLogs.detailStatus")}:
                                     </span>{" "}
-                                    <span className="font-medium capitalize">
-                                        {selectedRow.status}
+                                    <span className="font-medium">
+                                        {statusLabelMap[selectedRow.status] ??
+                                            selectedRow.status}
                                     </span>
                                 </div>
                                 <div>
                                     <span className="text-muted-foreground">
-                                        Resource ID:
+                                        {t("auditLogs.detailResource")}:
                                     </span>{" "}
                                     <span className="font-mono">
-                                        {selectedRow.resourceId ?? "—"}
+                                        {selectedRow.resourceType}
+                                        {selectedRow.resourceId
+                                            ? ` #${selectedRow.resourceId}`
+                                            : ""}
                                     </span>
                                 </div>
                                 <div>
                                     <span className="text-muted-foreground">
-                                        IP Address:
+                                        {t("auditLogs.detailIp")}:
                                     </span>{" "}
                                     <span className="font-mono tabular-nums">
                                         {selectedRow.ipAddress ?? "—"}
@@ -618,8 +787,56 @@ export function AuditLogsViewer({
                                 </div>
                             </div>
 
+                            {detailChips.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                    {detailChips.map((chip) => (
+                                        <span
+                                            key={chip.label}
+                                            className="inline-flex max-w-full items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 text-[11px]"
+                                        >
+                                            <span className="font-medium text-muted-foreground">
+                                                {chip.label}:
+                                            </span>
+                                            <span className="truncate font-mono text-foreground">
+                                                {chip.value}
+                                            </span>
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
+
                             <div className="space-y-1">
-                                <Label>Structured Details (JSONB)</Label>
+                                <div className="flex items-center justify-between">
+                                    <Label>{t("auditLogs.detailPayload")}</Label>
+                                    {selectedRow.details && (
+                                        <Button
+                                            type="button"
+                                            size="xs"
+                                            variant="outline"
+                                            onClick={async () => {
+                                                const ok =
+                                                    await copyTextWithFallback(
+                                                        JSON.stringify(
+                                                            selectedRow.details,
+                                                            null,
+                                                            2
+                                                        )
+                                                    );
+                                                toast.add({
+                                                    title: ok
+                                                        ? t("common.copySuccess")
+                                                        : t("common.copyFailed"),
+                                                    type: ok
+                                                        ? "success"
+                                                        : "error",
+                                                });
+                                            }}
+                                        >
+                                            <Copy aria-hidden="true" />
+                                            {t("auditLogs.copyJsonBtn")}
+                                        </Button>
+                                    )}
+                                </div>
                                 <pre className="max-h-72 overflow-auto rounded-lg border bg-muted/40 p-3 font-mono text-xs leading-relaxed">
                                     {selectedRow.details
                                         ? JSON.stringify(
@@ -627,7 +844,7 @@ export function AuditLogsViewer({
                                               null,
                                               2
                                           )
-                                        : "No extra details recorded for this event."}
+                                        : t("auditLogs.noExtraDetails")}
                                 </pre>
                             </div>
                         </div>
@@ -637,7 +854,7 @@ export function AuditLogsViewer({
                         <DialogClose
                             render={
                                 <Button type="button" variant="outline">
-                                    Close
+                                    {t("common.close")}
                                 </Button>
                             }
                         />

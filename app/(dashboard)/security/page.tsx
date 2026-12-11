@@ -28,6 +28,8 @@ import {
 import { AdvisoriesCharts } from "@/features/security-advisories/components/advisories-charts";
 import { getSecurityAdvisories } from "@/features/security-advisories/queries/advisories-queries";
 import { ServiceStatusCharts } from "@/features/service-status/components/service-status-charts";
+import { getServerLocale } from "@/lib/i18n/server";
+import { createTranslator } from "@/lib/i18n/translate";
 import { getServicesStatus } from "@/features/service-status/queries/status-queries";
 
 function SecurityOverviewSkeleton() {
@@ -48,7 +50,11 @@ function SecurityOverviewSkeleton() {
 }
 
 async function SecurityCategoryContent() {
-  const session = await getCachedSession();
+  const [session, locale] = await Promise.all([
+    getCachedSession(),
+    getServerLocale(),
+  ]);
+  const t = createTranslator(locale);
   const groups = session?.user?.id
     ? (await getCachedUserGroups(session.user.id)) ?? []
     : [];
@@ -64,8 +70,8 @@ async function SecurityCategoryContent() {
     );
     return (
       <UnauthorizedState
-        title="Access Restricted"
-        description="You do not have permission to view Security & Services Status dashboards."
+        title={t("common.accessRestricted")}
+        description={t("common.accessRestrictedDescription")}
       />
     );
   }
@@ -75,13 +81,19 @@ async function SecurityCategoryContent() {
     canStatus ? getServicesStatus() : Promise.resolve(null),
   ]);
 
+  const serviceIssuesCount = statusData
+    ? statusData.summary.outage +
+      statusData.summary.degraded +
+      statusData.summary.unknown
+    : 0;
+
   return (
     <MotionProvider>
       <div className="space-y-6">
         <PageHeader
-          eyebrow="Security & Status"
-          title="Security & Cloud Services Overview"
-          description="Unified posture across Ubuntu USN notices, CISA KEV active exploits, NVD CVEs, and Microsoft 365 / external IT service availability."
+          eyebrow={t("security.eyebrow")}
+          title={t("security.overviewTitle")}
+          description={t("security.overviewDesc")}
           actions={
             <div className="flex flex-wrap items-center gap-2">
               {canAdvisories ? (
@@ -93,7 +105,7 @@ async function SecurityCategoryContent() {
                   })}
                 >
                   <ShieldAlertIcon className="size-4" />
-                  Threat Advisories
+                  {t("security.viewAllAdvisories")}
                 </Link>
               ) : null}
               {canStatus ? (
@@ -105,7 +117,7 @@ async function SecurityCategoryContent() {
                   })}
                 >
                   <ActivityIcon className="size-4" />
-                  Services Status
+                  {t("security.viewAllServices")}
                 </Link>
               ) : null}
             </div>
@@ -118,18 +130,21 @@ async function SecurityCategoryContent() {
               <>
                 <StaggerItem>
                   <KpiCard
-                    title="Security Advisories"
+                    title={t("security.kpiTotalAdvisories")}
                     value={advisoriesData.summary.total}
-                    description={`${advisoriesData.summary.ubuntuCount} Ubuntu USN · ${advisoriesData.summary.nvdCount} NVD`}
+                    description={t("security.kpiTotalAdvisoriesDesc", {
+                      critical: advisoriesData.summary.critical,
+                      high: advisoriesData.summary.high,
+                    })}
                     icon={<ShieldCheckIcon />}
                     tone="default"
                   />
                 </StaggerItem>
                 <StaggerItem>
                   <KpiCard
-                    title="Actively Exploited (KEV)"
+                    title={t("security.kpiKev")}
                     value={advisoriesData.summary.kevCount}
-                    description={`${advisoriesData.summary.critical} critical severity`}
+                    description={t("security.kpiKevDesc")}
                     icon={<FlameIcon />}
                     tone={
                       advisoriesData.summary.kevCount > 0 ? "danger" : "success"
@@ -143,23 +158,30 @@ async function SecurityCategoryContent() {
               <>
                 <StaggerItem>
                   <KpiCard
-                    title="Services Operational"
+                    title={t("security.kpiCloudServices")}
                     value={`${statusData.summary.operational} / ${statusData.summary.total}`}
-                    description={`${statusData.summary.degraded + statusData.summary.unknown} degraded or unreachable`}
+                    description={
+                      serviceIssuesCount > 0
+                        ? t("security.kpiCloudDescIssues", {
+                            count: serviceIssuesCount,
+                          })
+                        : t("security.kpiCloudDescOk")
+                    }
                     icon={<CheckCircle2Icon />}
                     tone={
-                      statusData.summary.operational ===
-                      statusData.summary.total
-                        ? "success"
-                        : "warning"
+                      statusData.summary.outage > 0
+                        ? "danger"
+                        : serviceIssuesCount > 0
+                          ? "warning"
+                          : "success"
                     }
                   />
                 </StaggerItem>
                 <StaggerItem>
                   <KpiCard
-                    title="Active Service Incidents"
+                    title={t("status.kpiIncidents")}
                     value={statusData.summary.activeIncidents}
-                    description="Across Microsoft Cloud & core IT providers"
+                    description={t("status.kpiIncidentsDesc")}
                     icon={<ActivityIcon />}
                     tone={
                       statusData.summary.activeIncidents > 0
@@ -177,13 +199,13 @@ async function SecurityCategoryContent() {
           <FadeIn delay={0.05} className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold">
-                Vulnerability & Threat Intelligence
+                {t("security.latestAdvisoriesTitle")}
               </h2>
               <Link
                 href="/security/advisories"
                 className={buttonVariants({ variant: "ghost", size: "sm" })}
               >
-                Open Threat Panel
+                {t("security.viewAllAdvisories")}
                 <ArrowRightIcon className="size-3.5" />
               </Link>
             </div>
@@ -198,13 +220,13 @@ async function SecurityCategoryContent() {
           <FadeIn delay={0.1} className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold">
-                External IT & Microsoft Cloud Health
+                {t("security.serviceMonitorTitle")}
               </h2>
               <Link
                 href="/status"
                 className={buttonVariants({ variant: "ghost", size: "sm" })}
               >
-                Open Status Monitor
+                {t("security.viewAllServices")}
                 <ArrowRightIcon className="size-3.5" />
               </Link>
             </div>

@@ -14,6 +14,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { useTranslations } from "@/lib/i18n/client";
 
 export default function GlobalErrorBoundary({
   error,
@@ -22,6 +23,8 @@ export default function GlobalErrorBoundary({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const t = useTranslations();
+
   return (
     <div className="flex min-h-svh w-full flex-col bg-background">
       <main className="flex flex-1 items-center justify-center p-4 md:p-8">
@@ -35,9 +38,9 @@ export default function GlobalErrorBoundary({
             <div className="h-1 w-full bg-destructive" aria-hidden="true" />
             <CardHeader className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <BrandLogo subtitle="System Error" />
+                <BrandLogo subtitle={t("errors.systemErrorSubtitle")} />
                 <span className="rounded-md border border-destructive/30 bg-destructive/10 px-2 py-0.5 font-mono text-xs font-medium tabular-nums text-destructive">
-                  ERROR
+                  {t("errors.errorBadge")}
                 </span>
               </div>
               <div className="flex items-center gap-2 pt-1">
@@ -45,14 +48,14 @@ export default function GlobalErrorBoundary({
                   <AlertTriangleIcon className="size-4" />
                 </div>
                 <CardTitle className="text-lg font-semibold tracking-tight">
-                  Something went wrong
+                  {t("errors.somethingWentWrong")}
                 </CardTitle>
               </div>
               <CardDescription>
-                An unexpected error occurred while rendering this section.
+                {t("errors.somethingWentWrongDesc")}
                 {error?.digest ? (
                   <span className="mt-1 block font-mono text-xs tabular-nums text-muted-foreground">
-                    Digest: {error.digest}
+                    {t("errors.digestLabel")} {error.digest}
                   </span>
                 ) : null}
               </CardDescription>
@@ -60,10 +63,10 @@ export default function GlobalErrorBoundary({
             <CardContent className="flex flex-wrap items-center gap-2">
               <Button type="button" onClick={() => reset()} className="gap-1.5">
                 <RotateCcwIcon className="size-4" />
-                Try again
+                {t("errors.tryAgain")}
               </Button>
               <Button variant="outline" render={<Link href="/dashboard" />}>
-                Return to Dashboard
+                {t("common.backToDashboard")}
               </Button>
             </CardContent>
           </Card>

@@ -1,11 +1,14 @@
 import type { PagePermission } from "@/configs/auth/page-group-permisions";
 import { hasGroupsPermission } from "@/features/auth/functions/auth-ldap-helper";
 import {
+    extractInternalPathname,
     isSafeNavUrl,
     type NavbarConfig,
     type NavCatalogCategory,
     type NavCategoryConfig,
 } from "./types";
+
+export { extractInternalPathname };
 
 export const NAV_CATALOG: readonly NavCatalogCategory[] = [
     {
@@ -175,7 +178,7 @@ export const NAV_CATALOG: readonly NavCatalogCategory[] = [
                 url: "/infrastructure/hyperv",
                 icon: "Server",
                 target: "",
-                requiredAnyPermissions: ["HYPERV_VIEW", "ADMIN_LOGS_VIEW"],
+                requiredAnyPermissions: ["HYPERV_VIEW"],
                 defaultVisible: true,
                 description: "Manage physical Hyper-V servers and virtual machines (VPS/VMs)",
             },
@@ -307,20 +310,6 @@ export function hasAnyGroupsPermission(
         return false;
     }
     return permissions.some((perm) => hasGroupsPermission(perm, userGroups));
-}
-
-export function extractInternalPathname(url: string): string | null {
-    const trimmed = url.trim();
-    if (!trimmed || !trimmed.startsWith("/")) {
-        return null;
-    }
-    if (trimmed.startsWith("//") || trimmed.startsWith("/\\")) {
-        return null;
-    }
-    const qIndex = trimmed.search(/[?#]/);
-    const rawPath = qIndex === -1 ? trimmed : trimmed.slice(0, qIndex);
-    const normalized = rawPath.toLowerCase().replace(/\/+$/, "");
-    return normalized || "/";
 }
 
 const LEGACY_CAL_ROUTE = ["", "cal", "endar"].join("/");

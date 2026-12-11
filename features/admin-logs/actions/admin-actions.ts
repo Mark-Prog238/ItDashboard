@@ -19,6 +19,8 @@ import {
     isCacheTag,
     type CacheTag,
 } from "@/lib/cache-tags";
+import { getServerLocale } from "@/lib/i18n/server";
+import { createTranslator } from "@/lib/i18n/translate";
 import { createChildLogger } from "@/lib/logger";
 
 const log = createChildLogger("admin-logs:actions");
@@ -70,18 +72,18 @@ export type BackupExportActionResult =
 export async function refreshDashboardCacheAction(
     target = "all"
 ): Promise<CacheCleanupActionResult> {
-    const auth = await requireAuthorized(
-        "ADMIN_LOGS_VIEW",
-        "admin.cache_cleanup",
-        "cache"
-    );
+    const [auth, locale] = await Promise.all([
+        requireAuthorized("ADMIN_LOGS_VIEW", "admin.cache_cleanup", "cache"),
+        getServerLocale(),
+    ]);
+    const t = createTranslator(locale);
     if (!auth.ok) {
         return { ok: false, error: auth.error };
     }
 
     const parsed = cacheRefreshInputSchema.safeParse({ target });
     if (!parsed.success) {
-        return { ok: false, error: "Invalid cache cleanup target." };
+        return { ok: false, error: t("admin.server.cacheRevalidateFailed") };
     }
 
     const cleanTarget = parsed.data.target;
@@ -98,7 +100,7 @@ export async function refreshDashboardCacheAction(
         } else {
             return {
                 ok: false,
-                error: `Unknown cache group or tag: ${cleanTarget}`,
+                error: t("admin.server.cacheRevalidateFailed"),
             };
         }
     }
@@ -148,11 +150,14 @@ export async function refreshDashboardCacheAction(
             resourceType: "cache",
             resourceId: cleanTarget,
             status: "error",
-            details: { target: cleanTarget },
+            details: {
+                target: cleanTarget,
+                error: err instanceof Error ? err.message : String(err),
+            },
         });
         return {
             ok: false,
-            error: "Failed to refresh dashboard caches.",
+            error: t("admin.server.cacheRevalidateFailed"),
         };
     }
 }
@@ -161,23 +166,37 @@ export async function runAuditArchiveAction(input?: {
     retentionDays?: number;
     dryRun?: boolean;
 }): Promise<AuditArchiveActionResult> {
-    const auth = await requireAuthorized(
-        "ADMIN_LOGS_VIEW",
-        "admin.audit_archive",
-        "audit_logs"
-    );
+    const [auth, locale] = await Promise.all([
+        requireAuthorized(
+            "ADMIN_LOGS_VIEW",
+            "admin.audit_archive",
+            "audit_logs"
+        ),
+        getServerLocale(),
+    ]);
+    const t = createTranslator(locale);
     if (!auth.ok) {
         return { ok: false, error: auth.error };
     }
 
-    const clampedDays = resolveAuditRetentionDays(input?.retentionDays);
+    const explicitDays = input?.retentionDays;
+    if (
+        explicitDays !== undefined &&
+        (!Number.isInteger(explicitDays) ||
+            explicitDays < 1 ||
+            explicitDays > 3650)
+    ) {
+        return { ok: false, error: t("admin.server.invalidRetention") };
+    }
+
+    const clampedDays = resolveAuditRetentionDays(explicitDays);
     const parsed = archiveInputSchema.safeParse({
         retentionDays: clampedDays,
         dryRun: input?.dryRun ?? false,
     });
 
     if (!parsed.success) {
-        return { ok: false, error: "Invalid audit archive parameters." };
+        return { ok: false, error: t("admin.server.invalidRetention") };
     }
 
     try {
@@ -224,10 +243,13 @@ export async function runAuditArchiveAction(input?: {
             action: "admin.audit_archive",
             resourceType: "audit_logs_archive",
             status: "error",
+            details: {
+                error: err instanceof Error ? err.message : String(err),
+            },
         });
         return {
             ok: false,
-            error: "Failed to archive aged audit log records.",
+            error: t("admin.server.archiveFailed"),
         };
     }
 }
@@ -235,11 +257,15 @@ export async function runAuditArchiveAction(input?: {
 export async function exportAuditArchiveNdjsonAction(
     includeActive = true
 ): Promise<BackupExportActionResult> {
-    const auth = await requireAuthorized(
-        "ADMIN_LOGS_VIEW",
-        "admin.audit_export_ndjson",
-        "audit_logs_archive"
-    );
+    const [auth, locale] = await Promise.all([
+        requireAuthorized(
+            "ADMIN_LOGS_VIEW",
+            "admin.audit_export_ndjson",
+            "audit_logs_archive"
+        ),
+        getServerLocale(),
+    ]);
+    const t = createTranslator(locale);
     if (!auth.ok) {
         return { ok: false, error: auth.error };
     }
@@ -256,6 +282,7 @@ export async function exportAuditArchiveNdjsonAction(
             {
                 userId: auth.session.user.id,
                 count: exported.count,
+                truncated: exported.truncated,
                 includeActive,
             },
             "Admin exported audit archive NDJSON"
@@ -269,6 +296,7 @@ export async function exportAuditArchiveNdjsonAction(
             status: "success",
             details: {
                 count: exported.count,
+                truncated: exported.truncated,
                 includeActive,
             },
         });
@@ -288,20 +316,27 @@ export async function exportAuditArchiveNdjsonAction(
             action: "admin.audit_export_ndjson",
             resourceType: "audit_logs_archive",
             status: "error",
+            details: {
+                error: err instanceof Error ? err.message : String(err),
+            },
         });
         return {
             ok: false,
-            error: "Failed to export audit logs as NDJSON.",
+            error: t("admin.server.archiveExportFailed"),
         };
     }
 }
 
 export async function exportDashboardBackupJsonAction(): Promise<BackupExportActionResult> {
-    const auth = await requireAuthorized(
-        "ADMIN_LOGS_VIEW",
-        "admin.backup_export_json",
-        "database"
-    );
+    const [auth, locale] = await Promise.all([
+        requireAuthorized(
+            "ADMIN_LOGS_VIEW",
+            "admin.backup_export_json",
+            "database"
+        ),
+        getServerLocale(),
+    ]);
+    const t = createTranslator(locale);
     if (!auth.ok) {
         return { ok: false, error: auth.error };
     }
@@ -354,10 +389,13 @@ export async function exportDashboardBackupJsonAction(): Promise<BackupExportAct
             action: "admin.backup_export_json",
             resourceType: "database",
             status: "error",
+            details: {
+                error: err instanceof Error ? err.message : String(err),
+            },
         });
         return {
             ok: false,
-            error: "Failed to export dashboard backup snapshot.",
+            error: t("admin.server.backupFailed"),
         };
     }
 }

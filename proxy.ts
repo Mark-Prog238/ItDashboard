@@ -4,6 +4,34 @@ import { createChildLogger } from "@/lib/logger";
 
 const log = createChildLogger("proxy");
 
+function resolveSafeRedirectUrl(request: NextRequest, targetPath: string): URL {
+  const forwardedHost = request.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    ?.trim();
+  const forwardedProtoRaw = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  const safeProto =
+    forwardedProtoRaw === "http" || forwardedProtoRaw === "https"
+      ? forwardedProtoRaw
+      : null;
+
+  if (forwardedHost && /^[a-z0-9.-]+(:\d{1,5})?$/i.test(forwardedHost)) {
+    const proto =
+      safeProto ?? (request.nextUrl.protocol === "https:" ? "https" : "http");
+    try {
+      return new URL(targetPath, `${proto}://${forwardedHost}`);
+    } catch {
+      // fall through to request.url
+    }
+  }
+
+  return new URL(targetPath, request.url);
+}
+
 export async function proxy(request: NextRequest) {
   let session = null;
 
@@ -21,10 +49,16 @@ export async function proxy(request: NextRequest) {
 
   if (!session?.user?.id) {
     log.warn(
-      { pathname: request.nextUrl.pathname },
+      {
+        pathname: request.nextUrl.pathname,
+        ipAddress:
+          request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+          request.headers.get("x-real-ip")?.trim() ??
+          null,
+      },
       "Unauthenticated route access redirected to sign-in"
     );
-    return NextResponse.redirect(new URL("/", request.url));
+    return NextResponse.redirect(resolveSafeRedirectUrl(request, "/"));
   }
 
   return NextResponse.next();

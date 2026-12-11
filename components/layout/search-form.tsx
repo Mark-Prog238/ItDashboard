@@ -4,11 +4,14 @@ import * as React from "react";
 import { SearchIcon } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { SidebarInput } from "@/components/ui/sidebar";
+import { useTranslations } from "@/lib/i18n/client";
 
 export function SearchForm({
   onSubmit,
   ...props
 }: React.ComponentProps<"form">) {
+  const t = useTranslations();
+
   return (
     <form
       onSubmit={onSubmit ?? ((event) => event.preventDefault())}
@@ -17,12 +20,12 @@ export function SearchForm({
     >
       <div className="relative">
         <Label htmlFor="search" className="sr-only">
-          Search
+          {t("common.search")}
         </Label>
         <SidebarInput
           id="search"
           type="search"
-          placeholder="Search dashboard..."
+          placeholder={t("nav.searchPlaceholder")}
           maxLength={120}
           className="h-8 pl-7 text-xs sm:text-sm"
         />

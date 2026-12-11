@@ -41,6 +41,8 @@ import type {
   PrimopredajaData,
   PrimopredajaFormat,
 } from "@/features/popis-opreme/functions/popis-opreme-functions-dodxtemplater";
+import { useLocale } from "@/lib/i18n/client";
+import { pluralSl } from "@/lib/i18n/config";
 import {
   FileDown,
   FileText,
@@ -53,18 +55,13 @@ import {
   ClipboardCheck,
 } from "lucide-react";
 
-const VRSTE_PRIMOPREDAJE = [
-  { label: "Prevzem (izdaja nove opreme)", shortLabel: "Prevzem", value: "P" },
-  { label: "Zamenjava (menjava opreme)", shortLabel: "Zamenjava", value: "Z" },
-  { label: "Vračilo (vrnitev v skladišče)", shortLabel: "Vračilo", value: "V" },
-] as const;
-
 interface PrimopredajaCardProps {
   defaultIssuer?: string;
 }
 
-function createEmptyOpremaRow(index = 1): OpremaItem {
+function createEmptyOpremaRow(index = 1, rowKey = "init-row-1"): OpremaItem {
   return {
+    rowKey,
     zapSt: String(index),
     vrstaOpreme: "",
     modelOpreme: "",
@@ -75,7 +72,6 @@ function createEmptyOpremaRow(index = 1): OpremaItem {
 }
 
 function showErrorToast(title: string, description: string) {
-  // toast.error notification via Base UI toast manager
   toast.add({
     title,
     description,
@@ -86,6 +82,7 @@ function showErrorToast(title: string, description: string) {
 export default function PrimopredajaCard({
   defaultIssuer,
 }: PrimopredajaCardProps) {
+  const { locale, t } = useLocale();
   const initialIssuer = defaultIssuer?.trim() || "IT Oddelek";
 
   const [recepiant, setRecepiant] = useState("");
@@ -96,12 +93,13 @@ export default function PrimopredajaCard({
   const [date, setDate] = useState<Date | undefined>(() => new Date());
 
   const [prevzetaOprema, setPrevzetaOprema] = useState<OpremaItem[]>([
-    createEmptyOpremaRow(1),
+    createEmptyOpremaRow(1, "init-prevzeta-1"),
   ]);
   const [vrnjenaOprema, setVrnjenaOprema] = useState<OpremaItem[]>([]);
   const [downloadingFormat, setDownloadingFormat] =
     useState<PrimopredajaFormat | null>(null);
-  const [downloadSuccess, setDownloadSuccess] = useState(false);
+  const [lastDownloadedFormat, setLastDownloadedFormat] =
+    useState<PrimopredajaFormat | null>(null);
 
   const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -113,12 +111,29 @@ export default function PrimopredajaCard({
     };
   }, []);
 
-  // Show returned equipment section if "Zamenjava" (Z) or "Vračilo" (V)
+  const vrstePrimopredaje = [
+    {
+      label: t("primopredaja.types.P"),
+      shortLabel: t("primopredaja.types.PShort"),
+      value: "P",
+    },
+    {
+      label: t("primopredaja.types.Z"),
+      shortLabel: t("primopredaja.types.ZShort"),
+      value: "Z",
+    },
+    {
+      label: t("primopredaja.types.V"),
+      shortLabel: t("primopredaja.types.VShort"),
+      value: "V",
+    },
+  ] as const;
+
   const prikaziVrnjeno = tipPrimopredaje === "Z" || tipPrimopredaje === "V";
 
   const selectedVrsta =
-    VRSTE_PRIMOPREDAJE.find((item) => item.value === tipPrimopredaje) ??
-    VRSTE_PRIMOPREDAJE[0];
+    vrstePrimopredaje.find((item) => item.value === tipPrimopredaje) ??
+    vrstePrimopredaje[0];
   const selectedVrstaLabel = selectedVrsta.label;
 
   const filledPrevzetaCount = prevzetaOprema.filter(
@@ -132,7 +147,16 @@ export default function PrimopredajaCard({
     oddelek.trim().length > 0 &&
     (tipPrimopredaje === "P"
       ? filledPrevzetaCount > 0
-      : filledPrevzetaCount + filledVrnjenaCount > 0);
+      : tipPrimopredaje === "V"
+        ? filledVrnjenaCount > 0
+        : filledPrevzetaCount > 0 && filledVrnjenaCount > 0);
+
+  const formatPieceUnit = (n: number) =>
+    locale === "sl"
+      ? pluralSl(n, ["kos", "kosa", "kosi", "kosov"])
+      : n === 1
+        ? "item"
+        : "items";
 
   const handleReset = () => {
     if (successTimerRef.current !== null) {
@@ -145,9 +169,9 @@ export default function PrimopredajaCard({
     setRazlozOpomba("");
     setResponsablePerson(initialIssuer);
     setDate(new Date());
-    setPrevzetaOprema([createEmptyOpremaRow(1)]);
+    setPrevzetaOprema([createEmptyOpremaRow(1, `reset-prevzeta-${Date.now()}`)]);
     setVrnjenaOprema([]);
-    setDownloadSuccess(false);
+    setLastDownloadedFormat(null);
   };
 
   const handleDownloadAction = async (format: PrimopredajaFormat) => {
@@ -156,16 +180,16 @@ export default function PrimopredajaCard({
 
     if (!trimmedRecipient) {
       showErrorToast(
-        "Manjkajoči podatki",
-        "Vnesite ime in priimek prejemnika opreme."
+        t("primopredaja.validationMissingTitle"),
+        t("primopredaja.validationRecipientRequired")
       );
       return;
     }
 
     if (!trimmedDepartment) {
       showErrorToast(
-        "Manjkajoči podatki",
-        "Vnesite oddelek ali lokacijo prejemnika."
+        t("primopredaja.validationMissingTitle"),
+        t("primopredaja.validationDepartmentRequired")
       );
       return;
     }
@@ -173,51 +197,59 @@ export default function PrimopredajaCard({
     const validPrevzeta = prevzetaOprema
       .filter((item) => item.vrstaOpreme.trim().length > 0)
       .map((item, idx) => ({
-        ...item,
         zapSt: String(idx + 1),
         vrstaOpreme: item.vrstaOpreme.trim(),
         modelOpreme: item.modelOpreme.trim(),
         serStOpreme: item.serStOpreme.trim(),
         oprOpreme: item.oprOpreme.trim(),
+        stanje: item.stanje,
       }));
 
     const validVrnjena = prikaziVrnjeno
       ? vrnjenaOprema
           .filter((item) => item.vrstaOpreme.trim().length > 0)
           .map((item, idx) => ({
-            ...item,
             zapSt: String(idx + 1),
             vrstaOpreme: item.vrstaOpreme.trim(),
             modelOpreme: item.modelOpreme.trim(),
             serStOpreme: item.serStOpreme.trim(),
             oprOpreme: item.oprOpreme.trim(),
+            stanje: item.stanje,
           }))
       : [];
 
     if (tipPrimopredaje === "P" && validPrevzeta.length === 0) {
       showErrorToast(
-        "Prazen seznam opreme",
-        "Vnesite vsaj en kos prevzete opreme (polje 'Vrsta opreme' je obvezno)."
+        t("primopredaja.validationMissingTitle"),
+        t("primopredaja.validationReceivedRequired")
+      );
+      return;
+    }
+
+    if (tipPrimopredaje === "V" && validVrnjena.length === 0) {
+      showErrorToast(
+        t("primopredaja.validationMissingTitle"),
+        t("primopredaja.validationReturnedRequired")
       );
       return;
     }
 
     if (
-      prikaziVrnjeno &&
-      validPrevzeta.length === 0 &&
-      validVrnjena.length === 0
+      tipPrimopredaje === "Z" &&
+      (validPrevzeta.length === 0 || validVrnjena.length === 0)
     ) {
       showErrorToast(
-        "Prazen seznam opreme",
-        "Vnesite vsaj en kos prevzete ali vrnjene opreme."
+        t("primopredaja.validationMissingTitle"),
+        t("primopredaja.validationExchangeRequired")
       );
       return;
     }
 
     setDownloadingFormat(format);
-    setDownloadSuccess(false);
+    setLastDownloadedFormat(null);
 
     try {
+      // Keep date format Slovenian for file.docx protocol template
       const formattedDate = (date ?? new Date()).toLocaleDateString("sl-SI");
 
       const payload: PrimopredajaData = {
@@ -231,12 +263,14 @@ export default function PrimopredajaCard({
         vOprema: prikaziVrnjeno ? validVrnjena : [],
       };
 
-      await handleDownload(payload, format);
+      const outputFileName = await handleDownload(payload, format);
 
-      setDownloadSuccess(true);
+      setLastDownloadedFormat(format);
       toast.add({
-        title: "Dokument pripravljen",
-        description: `Zapisnik (${format.toUpperCase()}) za ${trimmedRecipient} je bil uspešno prenesen.`,
+        title: t("primopredaja.downloadStartedTitle"),
+        description: t("primopredaja.downloadStartedDesc", {
+          filename: outputFileName,
+        }),
         type: "success",
       });
 
@@ -244,15 +278,15 @@ export default function PrimopredajaCard({
         clearTimeout(successTimerRef.current);
       }
       successTimerRef.current = setTimeout(() => {
-        setDownloadSuccess(false);
+        setLastDownloadedFormat(null);
         successTimerRef.current = null;
       }, 4000);
     } catch (err: unknown) {
       const message =
         err instanceof Error && err.message
           ? err.message
-          : "Prišlo je do napake pri prenosu dokumenta.";
-      showErrorToast("Napaka pri pripravi dokumenta", message);
+          : t("primopredaja.server.generationError");
+      showErrorToast(t("primopredaja.downloadFailedTitle"), message);
     } finally {
       setDownloadingFormat(null);
     }
@@ -261,9 +295,9 @@ export default function PrimopredajaCard({
   return (
     <FadeIn className="w-full max-w-5xl mx-auto space-y-6">
       <PageHeader
-        eyebrow="Operations"
-        title="Primopredajni zapisnik delovne opreme"
-        description="Pripravi novi dokument primopredaje, vnesi podatke in prenesi uradni zapisnik v PDF ali DOCX formatu."
+        eyebrow={t("primopredaja.eyebrow")}
+        title={t("primopredaja.pageTitle")}
+        description={t("primopredaja.pageDesc")}
         actions={
           <Button
             type="button"
@@ -273,7 +307,7 @@ export default function PrimopredajaCard({
             className="text-xs h-9 gap-1.5"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            Ponastavi
+            {t("common.reset")}
           </Button>
         }
       />
@@ -283,7 +317,7 @@ export default function PrimopredajaCard({
         <KpiGrid>
           <StaggerItem>
             <KpiCard
-              title="Vrsta zapisnika"
+              title={t("primopredaja.kpiProtocolType")}
               value={selectedVrsta.shortLabel}
               description={selectedVrsta.label}
               icon={<FileText />}
@@ -292,21 +326,25 @@ export default function PrimopredajaCard({
           </StaggerItem>
           <StaggerItem>
             <KpiCard
-              title="Prevzeta oprema"
+              title={t("primopredaja.kpiReceived")}
               value={filledPrevzetaCount}
-              description={`${prevzetaOprema.length} ${prevzetaOprema.length === 1 ? "vrstica v tabeli" : "vrstic v tabeli"}`}
+              description={t("primopredaja.rowsInTableCount", {
+                count: prevzetaOprema.length,
+              })}
               icon={<ArrowDownLeft />}
               tone="success"
             />
           </StaggerItem>
           <StaggerItem>
             <KpiCard
-              title="Vrnjena oprema"
+              title={t("primopredaja.kpiReturned")}
               value={prikaziVrnjeno ? filledVrnjenaCount : 0}
               description={
                 prikaziVrnjeno
-                  ? `${vrnjenaOprema.length} ${vrnjenaOprema.length === 1 ? "vrstica v tabeli" : "vrstic v tabeli"}`
-                  : "Ni aktivno pri prevzemu"
+                  ? t("primopredaja.rowsInTableCount", {
+                      count: vrnjenaOprema.length,
+                    })
+                  : t("primopredaja.notActiveForIssue")
               }
               icon={<ArrowUpRight />}
               tone={prikaziVrnjeno ? "warning" : "default"}
@@ -314,12 +352,16 @@ export default function PrimopredajaCard({
           </StaggerItem>
           <StaggerItem>
             <KpiCard
-              title="Status obrazca"
-              value={isFormReady ? "Pripravljen" : "Vnos"}
+              title={t("primopredaja.statusLabel")}
+              value={
+                isFormReady
+                  ? t("primopredaja.statusReady")
+                  : t("primopredaja.statusDraft")
+              }
               description={
                 isFormReady
-                  ? "Obvezna polja so izpolnjena"
-                  : "Izpolnite prejemnika, oddelek in opremo"
+                  ? t("primopredaja.statusReadyDesc")
+                  : t("primopredaja.statusDraftDesc")
               }
               icon={<ClipboardCheck />}
               tone={isFormReady ? "success" : "default"}
@@ -329,7 +371,7 @@ export default function PrimopredajaCard({
       </Stagger>
 
       <div className="space-y-6">
-        {/* 1. Splošni podatki (Metadata Card) */}
+        {/* 1. General Details Card */}
         <Card className="shadow-xs border bg-card">
           <CardHeader className="pb-3 border-b">
             <div className="flex items-center justify-between">
@@ -339,10 +381,10 @@ export default function PrimopredajaCard({
                 </div>
                 <div>
                   <CardTitle className="text-base font-semibold">
-                    1. Podatki o prejemniku in primopredaji
+                    {t("primopredaja.sectionGeneralTitle")}
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    Osnovni podatki o zaposlenem ter namenu primopredaje.
+                    {t("primopredaja.sectionGeneralDesc")}
                   </CardDescription>
                 </div>
               </div>
@@ -350,41 +392,37 @@ export default function PrimopredajaCard({
           </CardHeader>
 
           <CardContent className="pt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Prejemnik */}
             <div className="space-y-1.5">
               <Label htmlFor="recepiant" className="text-xs font-medium">
-                Prejemnik (Ime in Priimek){" "}
-                <span className="text-destructive">*</span>
+                {t("primopredaja.recipientLabel")}
               </Label>
               <Input
                 id="recepiant"
                 value={recepiant}
                 onChange={(e) => setRecepiant(e.target.value)}
-                placeholder="Ime in Priimek zaposlenega"
+                placeholder={t("primopredaja.recipientPlaceholder")}
                 className="h-9 text-xs"
                 required
               />
             </div>
 
-            {/* Oddelek */}
             <div className="space-y-1.5">
               <Label htmlFor="oddelek" className="text-xs font-medium">
-                Oddelek / Lokacija <span className="text-destructive">*</span>
+                {t("primopredaja.departmentLabel")}
               </Label>
               <Input
                 id="oddelek"
                 value={oddelek}
                 onChange={(e) => setOddelek(e.target.value)}
-                placeholder="npr. IT, Računovodstvo, Logistika"
+                placeholder={t("primopredaja.departmentPlaceholder")}
                 className="h-9 text-xs"
                 required
               />
             </div>
 
-            {/* Vrsta Primopredaje */}
             <div className="space-y-1.5">
               <Label htmlFor="tipPrimopredaje" className="text-xs font-medium">
-                Vrsta primopredaje <span className="text-destructive">*</span>
+                {t("primopredaja.typeLabel")}
               </Label>
               <Select
                 value={tipPrimopredaje}
@@ -394,14 +432,14 @@ export default function PrimopredajaCard({
                   id="tipPrimopredaje"
                   className="h-9 text-xs w-full"
                 >
-                  <SelectValue placeholder="Izberi vrsto">
+                  <SelectValue placeholder={t("primopredaja.typeLabel")}>
                     {selectedVrstaLabel}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    <SelectLabel>Možnosti</SelectLabel>
-                    {VRSTE_PRIMOPREDAJE.map((tip) => (
+                    <SelectLabel>{t("primopredaja.kpiProtocolType")}</SelectLabel>
+                    {vrstePrimopredaje.map((tip) => (
                       <SelectItem
                         key={tip.value}
                         value={tip.value}
@@ -415,48 +453,49 @@ export default function PrimopredajaCard({
               </Select>
             </div>
 
-            {/* Datum */}
             <div className="space-y-1.5">
               <Label htmlFor="date" className="text-xs font-medium">
-                Datum zapisnika
+                {t("primopredaja.dateLabel")}
               </Label>
-              <PrimopredajaDatePicker date={date} setDate={setDate} />
+              <PrimopredajaDatePicker
+                id="date"
+                date={date}
+                setDate={setDate}
+              />
             </div>
 
-            {/* Odgovorna oseba (IT) */}
             <div className="space-y-1.5 md:col-span-2">
               <Label
                 htmlFor="responsablePerson"
                 className="text-xs font-medium"
               >
-                Odgovorna oseba IT (izdajatelj)
+                {t("primopredaja.issuerLabel")}
               </Label>
               <Input
                 id="responsablePerson"
                 value={responsablePerson}
                 onChange={(e) => setResponsablePerson(e.target.value)}
-                placeholder="npr. Ime Priimek (IT skrbnik)"
+                placeholder={t("primopredaja.issuerPlaceholder")}
                 className="h-9 text-xs"
               />
             </div>
 
-            {/* Opomba */}
             <div className="space-y-1.5 md:col-span-2">
               <Label htmlFor="razlozOpomba" className="text-xs font-medium">
-                Razlog / Opomba
+                {t("primopredaja.notesLabel")}
               </Label>
               <Textarea
                 id="razlozOpomba"
                 value={razlozOpomba}
                 onChange={(e) => setRazlozOpomba(e.target.value)}
-                placeholder="npr. Menjava prenosnika zaradi okvare matične plošče..."
+                placeholder={t("primopredaja.notesPlaceholder")}
                 className="min-h-[36px] h-9 py-2 text-xs resize-none"
               />
             </div>
           </CardContent>
         </Card>
 
-        {/* 2. Seznam prevzete opreme Card */}
+        {/* 2. Received Equipment Card */}
         <Card className="shadow-xs border bg-card">
           <CardHeader className="pb-3 border-b">
             <div className="flex items-center gap-2">
@@ -465,26 +504,25 @@ export default function PrimopredajaCard({
               </div>
               <div>
                 <CardTitle className="text-base font-semibold">
-                  2. Seznam prevzete opreme
+                  {t("primopredaja.receivedTitle")}
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Oprema, ki jo zaposleni prevzema v lastno uporabo in
-                  odgovornost.
+                  {t("primopredaja.receivedDesc")}
                 </CardDescription>
               </div>
             </div>
           </CardHeader>
           <CardContent className="pt-4">
             <InlineOpremaTable
-              title="Prevzeta oprema"
-              description="Vnesi podatke za vsak izdan kos ali prilepi seznam neposredno iz Excela."
+              title={t("primopredaja.receivedTitle")}
+              description={t("primopredaja.receivedDesc")}
               items={prevzetaOprema}
               onChange={setPrevzetaOprema}
             />
           </CardContent>
         </Card>
 
-        {/* 3. Seznam vrnjene opreme Card (animated toggle for Zamenjava or Vračilo) */}
+        {/* 3. Returned Equipment Card */}
         <AnimatePresence initial={false}>
           {prikaziVrnjeno && (
             <motion.div
@@ -502,19 +540,18 @@ export default function PrimopredajaCard({
                     </div>
                     <div>
                       <CardTitle className="text-base font-semibold">
-                        3. Seznam vrnjene opreme
+                        {t("primopredaja.returnedTitle")}
                       </CardTitle>
                       <CardDescription className="text-xs">
-                        Oprema, ki jo zaposleni vrača nazaj v IT oddelek ali
-                        skladišče.
+                        {t("primopredaja.returnedDesc")}
                       </CardDescription>
                     </div>
                   </div>
                 </CardHeader>
                 <CardContent className="pt-4">
                   <InlineOpremaTable
-                    title="Vrnjena oprema"
-                    description="Vnesi opremo, ki jo zaposleni vrača ob zamenjavi ali prekinitvi delovnega razmerja."
+                    title={t("primopredaja.returnedTitle")}
+                    description={t("primopredaja.returnedDesc")}
                     items={vrnjenaOprema}
                     onChange={setVrnjenaOprema}
                   />
@@ -528,21 +565,21 @@ export default function PrimopredajaCard({
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-xl border bg-card shadow-xs">
           <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
             <div>
-              Prevzeto:{" "}
+              {t("primopredaja.kpiReceived")}:{" "}
               <span className="font-semibold text-foreground font-mono tabular-nums">
-                {prevzetaOprema.length}
+                {filledPrevzetaCount}
               </span>{" "}
-              {prevzetaOprema.length === 1 ? "kos" : "kosov"}
+              {formatPieceUnit(filledPrevzetaCount)}
             </div>
             {prikaziVrnjeno && (
               <>
                 <span aria-hidden="true">•</span>
                 <div>
-                  Vrnjeno:{" "}
+                  {t("primopredaja.kpiReturned")}:{" "}
                   <span className="font-semibold text-foreground font-mono tabular-nums">
-                    {vrnjenaOprema.length}
+                    {filledVrnjenaCount}
                   </span>{" "}
-                  {vrnjenaOprema.length === 1 ? "kos" : "kosov"}
+                  {formatPieceUnit(filledVrnjenaCount)}
                 </div>
               </>
             )}
@@ -554,17 +591,33 @@ export default function PrimopredajaCard({
               variant="outline"
               onClick={() => handleDownloadAction("docx")}
               disabled={downloadingFormat !== null}
-              className="text-xs h-9 gap-1.5 shadow-xs"
+              className="text-xs h-9 gap-1.5 shadow-xs min-w-[160px]"
             >
               {downloadingFormat === "docx" ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <>
+                  <Loader2
+                    className="h-4 w-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                  {t("primopredaja.generatingDocx")}
+                </>
+              ) : lastDownloadedFormat === "docx" ? (
+                <>
+                  <CheckCircle2
+                    className="h-4 w-4 text-emerald-500"
+                    aria-hidden="true"
+                  />
+                  {t("primopredaja.downloadedSuccess")}
+                </>
               ) : (
-                <FileDown
-                  className="h-4 w-4 text-muted-foreground"
-                  aria-hidden="true"
-                />
+                <>
+                  <FileDown
+                    className="h-4 w-4 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  {t("primopredaja.downloadDocx")}
+                </>
               )}
-              Prenesi DOCX (.docx)
             </Button>
             <Button
               type="button"
@@ -578,17 +631,17 @@ export default function PrimopredajaCard({
                     className="h-4 w-4 animate-spin"
                     aria-hidden="true"
                   />
-                  Generiram PDF...
+                  {t("primopredaja.generatingPdf")}
                 </>
-              ) : downloadSuccess ? (
+              ) : lastDownloadedFormat === "pdf" ? (
                 <>
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  Dokument prenesen!
+                  {t("primopredaja.downloadedSuccess")}
                 </>
               ) : (
                 <>
                   <FileText className="h-4 w-4" aria-hidden="true" />
-                  Prenesi PDF (.pdf)
+                  {t("primopredaja.downloadPdf")}
                 </>
               )}
             </Button>

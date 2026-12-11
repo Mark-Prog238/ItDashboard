@@ -5,6 +5,8 @@ import {
     getCachedUserGroups,
 } from "@/features/auth/functions/auth-ldap-helper";
 import { logAudit } from "@/lib/audit";
+import { getServerLocale } from "@/lib/i18n/server";
+import { createTranslator } from "@/lib/i18n/translate";
 import { createChildLogger } from "@/lib/logger";
 import {
     buildDefaultNavbarForUser,
@@ -26,7 +28,11 @@ export type NavbarActionResult =
 export async function saveNavbarConfigAction(
     input: NavbarConfig
 ): Promise<NavbarActionResult> {
-    const session = await getCachedSession();
+    const [session, locale] = await Promise.all([
+        getCachedSession(),
+        getServerLocale(),
+    ]);
+    const t = createTranslator(locale);
 
     if (!session?.user?.id) {
         log.warn("Unauthenticated attempt to save navbar config");
@@ -38,7 +44,7 @@ export async function saveNavbarConfigAction(
         });
         return {
             ok: false,
-            error: "You must be signed in to save navbar settings.",
+            error: t("errors.unauthenticated"),
         };
     }
 
@@ -67,7 +73,7 @@ export async function saveNavbarConfigAction(
         });
         return {
             ok: false,
-            error: firstIssue?.message || "Invalid navbar configuration.",
+            error: t("settings.validationInvalidPayload"),
         };
     }
 
@@ -94,7 +100,7 @@ export async function saveNavbarConfigAction(
         });
         return {
             ok: false,
-            error: "You do not have permission to add one or more selected internal routes.",
+            error: t("settings.validationUnauthorizedRoute"),
         };
     }
 
@@ -112,7 +118,7 @@ export async function saveNavbarConfigAction(
         });
         return {
             ok: false,
-            error: "Failed to save navbar settings to the database.",
+            error: t("settings.saveErrorToastTitle"),
         };
     }
 
@@ -141,7 +147,11 @@ export async function saveNavbarConfigAction(
 }
 
 export async function resetNavbarConfigAction(): Promise<NavbarActionResult> {
-    const session = await getCachedSession();
+    const [session, locale] = await Promise.all([
+        getCachedSession(),
+        getServerLocale(),
+    ]);
+    const t = createTranslator(locale);
 
     if (!session?.user?.id) {
         log.warn("Unauthenticated attempt to reset navbar config");
@@ -153,7 +163,7 @@ export async function resetNavbarConfigAction(): Promise<NavbarActionResult> {
         });
         return {
             ok: false,
-            error: "You must be signed in to reset navbar settings.",
+            error: t("errors.unauthenticated"),
         };
     }
 
@@ -174,7 +184,7 @@ export async function resetNavbarConfigAction(): Promise<NavbarActionResult> {
         });
         return {
             ok: false,
-            error: "Failed to reset navbar settings in the database.",
+            error: t("settings.resetErrorToastTitle"),
         };
     }
 

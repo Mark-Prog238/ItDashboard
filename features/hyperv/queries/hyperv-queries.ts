@@ -138,11 +138,14 @@ export function computeHypervSummary(
     onlineHosts: hosts.filter((h) => h.status === "online").length,
     offlineHosts: hosts.filter((h) => h.status === "offline").length,
     maintenanceHosts: hosts.filter((h) => h.status === "maintenance").length,
+    decommissionedHosts: hosts.filter((h) => h.status === "decommissioned")
+      .length,
     totalVms: vms.length,
     runningVms: vms.filter((v) => v.status === "running").length,
     stoppedVms: vms.filter((v) => v.status === "stopped").length,
     pausedVms: vms.filter((v) => v.status === "paused").length,
     maintenanceVms: vms.filter((v) => v.status === "maintenance").length,
+    decommissionedVms: vms.filter((v) => v.status === "decommissioned").length,
     allocatedVcpu: vms.reduce((sum, v) => sum + (v.vcpu || 0), 0),
     allocatedRamGb: Number(
       vms.reduce((sum, v) => sum + (v.ram_gb || 0), 0).toFixed(2)

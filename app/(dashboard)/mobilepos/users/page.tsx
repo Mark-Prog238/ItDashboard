@@ -26,9 +26,10 @@ import {
 } from "@/features/auth/functions/auth-ldap-helper";
 import UsersTable from "@/features/pos-users/components/pos-users-table";
 import { allUsersData } from "@/features/pos-users/queries/valkire-user-queries";
+import { getServerT } from "@/lib/i18n/server";
 
 async function UsersDashboard() {
-  const session = await getCachedSession();
+  const [session, t] = await Promise.all([getCachedSession(), getServerT()]);
   const groups = session?.user?.id
     ? ((await getCachedUserGroups(session.user.id)) ?? [])
     : [];
@@ -37,8 +38,8 @@ async function UsersDashboard() {
   if (!canView) {
     return (
       <UnauthorizedState
-        title="Access Restricted — POS Operators"
-        description="Your Active Directory account does not have permission to view or manage MobilePOS operators."
+        title={t("common.accessRestricted")}
+        description={t("common.accessRestrictedDescription")}
       />
     );
   }
@@ -64,19 +65,19 @@ async function UsersDashboard() {
     totalOperators > 0 ? Math.round((withVatCount / totalOperators) * 100) : 0;
 
   const operatorBreakdownData = [
-    { metric: "Total Operators", count: totalOperators },
-    { metric: "VAT Configured", count: withVatCount },
-    { metric: "Complete Profile", count: completeProfiles },
-    { metric: "Missing VAT", count: missingVatCount },
+    { metric: t("posUsers.kpiTotal"), count: totalOperators },
+    { metric: t("posUsers.kpiWithVat"), count: withVatCount },
+    { metric: t("posUsers.completeProfiles"), count: completeProfiles },
+    { metric: t("posUsers.partialProfiles"), count: Math.max(0, totalOperators - completeProfiles) },
   ];
 
   return (
     <div className="space-y-6">
       <FadeIn>
         <PageHeader
-          eyebrow="Mobile POS"
-          title="POS Operators & Drivers"
-          description="Manage registered Valkire MobilePOS operators, fiscal tax numbers (VAT), and login accounts."
+          eyebrow={t("posUsers.eyebrow")}
+          title={t("posUsers.pageTitle")}
+          description={t("posUsers.pageDesc")}
           actions={
             <Button
               variant="outline"
@@ -84,7 +85,7 @@ async function UsersDashboard() {
               render={<Link href="/mobilepos" />}
             >
               <ArrowLeft className="size-4" />
-              <span>POS Overview</span>
+              <span>{t("mobilePos.overviewTitle")}</span>
             </Button>
           }
         />
@@ -93,36 +94,36 @@ async function UsersDashboard() {
       <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StaggerItem>
           <KpiCard
-            title="Total Operators"
+            title={t("posUsers.kpiTotal")}
             value={totalOperators}
-            description="All registered MobilePOS operators"
+            description={t("posUsers.kpiTotalDesc")}
             icon={<UsersIcon />}
             tone="brand"
           />
         </StaggerItem>
         <StaggerItem>
           <KpiCard
-            title="VAT Configured"
+            title={t("posUsers.kpiWithVat")}
             value={withVatCount}
-            description={`Fiscal tax ID ready (${vatCoveragePct}%)`}
+            description={`${t("posUsers.kpiWithVatDesc")} (${vatCoveragePct}%)`}
             icon={<FileBadge />}
             tone="success"
           />
         </StaggerItem>
         <StaggerItem>
           <KpiCard
-            title="Complete Profiles"
+            title={t("posUsers.completeProfiles")}
             value={completeProfiles}
-            description="Name, username & fiscal VAT present"
+            description={t("posUsers.chartProfileDesc")}
             icon={<CheckCircle2 />}
             tone="default"
           />
         </StaggerItem>
         <StaggerItem>
           <KpiCard
-            title="Missing Fiscal VAT"
+            title={t("posUsers.partialProfiles")}
             value={missingVatCount}
-            description="Operators requiring tax ID update"
+            description={t("posUsers.kpiWithPhoneDesc")}
             icon={<AlertCircle />}
             tone={missingVatCount > 0 ? "warning" : "default"}
           />
@@ -134,8 +135,8 @@ async function UsersDashboard() {
         className="grid grid-cols-1 gap-4 lg:grid-cols-2"
       >
         <ChartCard
-          title="Operator Profile & Fiscal Compliance"
-          description="Breakdown of total operators, fiscal VAT coverage, and complete records"
+          title={t("posUsers.chartCoverageTitle")}
+          description={t("posUsers.chartCoverageDesc")}
         >
           <ChartBar
             height={220}
@@ -144,7 +145,7 @@ async function UsersDashboard() {
             series={[
               {
                 key: "count",
-                label: "Operators",
+                label: t("mobilePos.operatorsCount"),
                 color: "var(--chart-1)",
               },
             ]}
@@ -152,21 +153,21 @@ async function UsersDashboard() {
         </ChartCard>
 
         <ChartCard
-          title="Fiscal VAT Coverage Ratio"
-          description="Operators with valid fiscal VAT number vs pending tax ID"
+          title={t("posUsers.chartProfileTitle")}
+          description={t("posUsers.chartProfileDesc")}
         >
           <ChartDonut
             height={220}
-            centerLabel="operators"
+            centerLabel={t("mobilePos.operatorsCount")}
             data={[
               {
-                label: "VAT Configured",
-                value: withVatCount,
+                label: t("posUsers.completeProfiles"),
+                value: completeProfiles,
                 color: "var(--chart-2)",
               },
               {
-                label: "Missing VAT",
-                value: missingVatCount,
+                label: t("posUsers.partialProfiles"),
+                value: Math.max(0, totalOperators - completeProfiles),
                 color: "var(--chart-4)",
               },
             ]}

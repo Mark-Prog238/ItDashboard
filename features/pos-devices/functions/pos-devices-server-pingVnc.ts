@@ -17,7 +17,7 @@ export const ALLOWED_VNC_PORT = 5900;
 
 export type VncTargetValidation =
   | { valid: true; ip: string; port: 5900 }
-  | { valid: false; reason: string };
+  | { valid: false; reason: string; code: "invalid_ip" | "private_only" | "network_broadcast" | "invalid_port" };
 
 /**
  * Validates that a VNC probe target is a canonical private LAN IPv4 address
@@ -30,47 +30,46 @@ export function validateVncTarget(
   port: unknown = ALLOWED_VNC_PORT
 ): VncTargetValidation {
   if (typeof ip !== "string") {
-    return { valid: false, reason: "Invalid IPv4 target" };
+    return { valid: false, reason: "Invalid IPv4 target", code: "invalid_ip" };
   }
   const trimmedIp = ip.trim();
   if (!CANONICAL_IPV4_RE.test(trimmedIp)) {
     return {
       valid: false,
       reason: "Invalid canonical IPv4 address (hostnames, IPv6, and octal blocked)",
+      code: "invalid_ip",
     };
   }
 
   const octets = trimmedIp.split(".").map((part) => Number(part));
-  const [a, b, , d] = octets;
+  const [a, b, c, d] = octets;
 
   if (a === 127) {
     return {
       valid: false,
       reason: "Loopback range 127.0.0.0/8 is blocked",
+      code: "private_only",
     };
   }
   if (a === 0) {
     return {
       valid: false,
       reason: "Unspecified range 0.0.0.0/8 is blocked",
+      code: "private_only",
     };
   }
   if (a === 169 && b === 254) {
     return {
       valid: false,
       reason: "Link-local and metadata range 169.254.0.0/16 is blocked",
+      code: "private_only",
     };
   }
   if (a >= 224) {
     return {
       valid: false,
       reason: "Multicast and reserved IPv4 ranges are blocked",
-    };
-  }
-  if (d === 0 || d === 255) {
-    return {
-      valid: false,
-      reason: "Network and broadcast addresses are blocked",
+      code: "private_only",
     };
   }
 
@@ -83,6 +82,23 @@ export function validateVncTarget(
     return {
       valid: false,
       reason: "Only private POS LAN IPv4 ranges are permitted",
+      code: "private_only",
+    };
+  }
+
+  // Reject RFC1918 classful network/broadcast extremes while permitting .0/.255 host IPs on /16-/23 subnets.
+  const isNetworkOrBroadcast =
+    (a === 10 && b === 0 && c === 0 && d === 0) ||
+    (a === 10 && b === 255 && c === 255 && d === 255) ||
+    (a === 172 && b === 16 && c === 0 && d === 0) ||
+    (a === 172 && b === 31 && c === 255 && d === 255) ||
+    (a === 192 && b === 168 && (d === 0 || d === 255));
+
+  if (isNetworkOrBroadcast) {
+    return {
+      valid: false,
+      reason: "Network and broadcast addresses are blocked",
+      code: "network_broadcast",
     };
   }
 
@@ -94,6 +110,7 @@ export function validateVncTarget(
     return {
       valid: false,
       reason: `Port ${String(port)} is blocked; only VNC port ${ALLOWED_VNC_PORT} is allowed`,
+      code: "invalid_port",
     };
   }
 
@@ -159,16 +176,16 @@ export function pingVncPort(
         host: check.ip,
         port: check.port,
         online: false,
-        error: "Connection timed out",
+        error: "timeout",
       });
     });
 
-    socket.on("error", (err) => {
+    socket.on("error", () => {
       finalize({
         host: check.ip,
         port: check.port,
         online: false,
-        error: err.message,
+        error: "refused",
       });
     });
 

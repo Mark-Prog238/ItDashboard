@@ -4,10 +4,15 @@ import { createAuthEndpoint, APIError } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { z } from "zod";
 import { dashboardDB } from "@/lib/db/pg-pool";
-import { verifyLdapCredentials } from "@/features/auth/ldap";
+import {
+  verifyLdapCredentialsDetailed,
+  type LdapFailureReason,
+} from "@/features/auth/ldap";
 import { updateUserGroups } from "@/features/auth/queries/auth-queries";
 import { createChildLogger } from "@/lib/logger";
 import { logAudit } from "@/lib/audit";
+import { parseLocaleFromCookieHeader } from "@/lib/i18n/config";
+import { createTranslator, type Translator } from "@/lib/i18n/translate";
 
 const log = createChildLogger("auth");
 
@@ -42,6 +47,27 @@ function extractIpFromHeaders(reqHeaders?: Headers | null): string | null {
   return null;
 }
 
+function mapLdapFailureToResponse(
+  reason: LdapFailureReason,
+  t: Translator
+): { status: "UNAUTHORIZED" | "FORBIDDEN" | "SERVICE_UNAVAILABLE"; message: string } {
+  switch (reason) {
+    case "password_must_change":
+      return { status: "UNAUTHORIZED", message: t("auth.passwordMustChange") };
+    case "password_expired":
+      return { status: "UNAUTHORIZED", message: t("auth.passwordExpired") };
+    case "account_locked":
+      return { status: "FORBIDDEN", message: t("auth.accountLocked") };
+    case "account_disabled":
+      return { status: "FORBIDDEN", message: t("auth.accountDisabled") };
+    case "ldap_not_configured":
+    case "service_error":
+      return { status: "SERVICE_UNAVAILABLE", message: t("auth.ldapUnavailable") };
+    default:
+      return { status: "UNAUTHORIZED", message: t("auth.invalidCredentials") };
+  }
+}
+
 export const ldapPlugin = (): BetterAuthPlugin => ({
   id: "ldap",
   endpoints: {
@@ -50,30 +76,58 @@ export const ldapPlugin = (): BetterAuthPlugin => ({
       {
         method: "POST",
         body: z.object({
-          username: z.string(),
-          password: z.string(),
+          username: z.string().trim().min(1).max(256),
+          password: z.string().min(1).max(256),
         }),
       },
       async (ctx) => {
         const { username, password } = ctx.body;
+        const locale = parseLocaleFromCookieHeader(ctx.headers?.get("cookie"));
+        const t = createTranslator(locale);
         const ipAddress = extractIpFromHeaders(ctx.headers);
-        const ldapUser = await verifyLdapCredentials(username, password);
+        const userAgent = ctx.headers?.get("user-agent")?.slice(0, 256) ?? null;
 
-        if (!ldapUser) {
-          log.warn({ username, ipAddress }, "LDAP authentication failed");
+        const ldapResult = await verifyLdapCredentialsDetailed(username, password);
+
+        if (!ldapResult.ok) {
+          const isServiceIssue =
+            ldapResult.reason === "service_error" ||
+            ldapResult.reason === "ldap_not_configured";
+          log.warn(
+            {
+              username,
+              normalizedUsername: ldapResult.diagnostics.normalizedUsername,
+              reason: ldapResult.reason,
+              adCode: ldapResult.diagnostics.adCode ?? null,
+              adCodeDescription:
+                ldapResult.diagnostics.adCodeDescription ?? null,
+              ldapHost: ldapResult.diagnostics.ldapHost,
+              durationMs: ldapResult.diagnostics.durationMs,
+              ipAddress,
+            },
+            "LDAP authentication failed"
+          );
           await logAudit({
             userId: null,
             userEmail: username,
             action: "auth_login",
             resourceType: "session",
-            status: "failure",
-            details: { username, reason: "invalid_credentials" },
+            status: isServiceIssue ? "error" : "failure",
+            details: {
+              method: "ldap",
+              reason: ldapResult.reason,
+              ...ldapResult.diagnostics,
+              userAgent,
+            },
             ipAddress,
           });
-          throw new APIError("UNAUTHORIZED", {
-            message: "Napačno uporabniško ime ali geslo.",
+          const mapped = mapLdapFailureToResponse(ldapResult.reason, t);
+          throw new APIError(mapped.status, {
+            message: mapped.message,
           });
         }
+
+        const ldapUser = ldapResult.user;
 
         // 1. Poišči obstoječega uporabnika ali ga ustvari
         const existing = await ctx.context.internalAdapter.findUserByEmail(
@@ -93,11 +147,35 @@ export const ldapPlugin = (): BetterAuthPlugin => ({
             },
             { method: "ldap" }
           );
+        } else if (
+          ldapUser.displayName.trim() &&
+          (user.name ?? "").trim() !== ldapUser.displayName.trim()
+        ) {
+          const updatedUser = await ctx.context.internalAdapter
+            .updateUser(user.id, {
+              name: ldapUser.displayName.trim(),
+            })
+            .catch(() => null);
+          if (updatedUser) {
+            user = updatedUser;
+          }
         }
 
         if (!user) {
+          await logAudit({
+            userId: null,
+            userEmail: ldapUser.email.toLowerCase(),
+            action: "auth_login",
+            resourceType: "user",
+            status: "error",
+            details: {
+              reason: "user_create_failed",
+              normalizedUsername: ldapUser.username,
+            },
+            ipAddress,
+          });
           throw new APIError("INTERNAL_SERVER_ERROR", {
-            message: "Napaka pri ustvarjanju uporabniškega računa.",
+            message: t("auth.accountCreateError"),
           });
         }
 
@@ -114,12 +192,15 @@ export const ldapPlugin = (): BetterAuthPlugin => ({
             action: "group_sync",
             resourceType: "ad_user_groups",
             resourceId: user.id,
-            status: "failure",
-            details: { groupCount: ldapUser.groups.length },
+            status: "error",
+            details: {
+              reason: "group_sync_db_error",
+              groupCount: ldapUser.groups.length,
+            },
             ipAddress,
           });
           throw new APIError("INTERNAL_SERVER_ERROR", {
-            message: "Napaka pri sinhronizaciji uporabniških pravic.",
+            message: t("auth.groupSyncError"),
           });
         }
 
@@ -128,8 +209,17 @@ export const ldapPlugin = (): BetterAuthPlugin => ({
           user.id
         );
         if (!session) {
+          await logAudit({
+            userId: user.id,
+            userEmail: user.email,
+            action: "auth_login",
+            resourceType: "session",
+            status: "error",
+            details: { reason: "session_create_failed" },
+            ipAddress,
+          });
           throw new APIError("INTERNAL_SERVER_ERROR", {
-            message: "Napaka pri ustvarjanju seje.",
+            message: t("auth.sessionCreateError"),
           });
         }
 
@@ -144,6 +234,7 @@ export const ldapPlugin = (): BetterAuthPlugin => ({
             userId: user.id,
             email: user.email,
             groupCount: ldapUser.groups.length,
+            durationMs: ldapResult.diagnostics.durationMs,
           },
           "LDAP authentication succeeded"
         );
@@ -156,7 +247,11 @@ export const ldapPlugin = (): BetterAuthPlugin => ({
           status: "success",
           details: {
             method: "ldap",
+            normalizedUsername: ldapUser.username,
             groupCount: ldapUser.groups.length,
+            ldapHost: ldapResult.diagnostics.ldapHost,
+            durationMs: ldapResult.diagnostics.durationMs,
+            userAgent,
           },
           ipAddress,
         });
@@ -179,6 +274,7 @@ export const auth = betterAuth({
     "https://dashboard.butanplin.si",
     "http://dashboard.butanplin.si",
     "http://10.31.1.80",
+    "http://10.31.1.80:3000",
     "https://10.31.1.80",
     ...(process.env.BETTER_AUTH_URL ? [process.env.BETTER_AUTH_URL] : []),
   ],
@@ -198,7 +294,9 @@ export const auth = betterAuth({
             .findUserById(session.userId)
             .catch(() => null);
           const sessionIp =
-            typeof session.ipAddress === "string" ? session.ipAddress : null;
+            typeof session.ipAddress === "string" && session.ipAddress.trim()
+              ? session.ipAddress.trim()
+              : null;
           const ipAddress =
             sessionIp ?? extractIpFromHeaders(context?.headers);
 

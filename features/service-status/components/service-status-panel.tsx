@@ -25,40 +25,22 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useTranslations } from "@/lib/i18n/client";
 import type {
   ServiceHealthLevel,
   ServicesStatusResult,
 } from "../types";
 import { ServiceStatusCharts } from "./service-status-charts";
 
-const HEALTH_BADGE_STYLES: Record<
-  ServiceHealthLevel,
-  { label: string; className: string }
-> = {
-  operational: {
-    label: "Operational",
-    className:
-      "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-500/30",
-  },
-  degraded: {
-    label: "Degraded",
-    className:
-      "bg-amber-500/15 text-amber-700 dark:text-amber-300 ring-1 ring-amber-500/30",
-  },
-  outage: {
-    label: "Major Outage",
-    className:
-      "bg-destructive/15 text-destructive ring-1 ring-destructive/30",
-  },
-  maintenance: {
-    label: "Maintenance",
-    className:
-      "bg-sky-500/15 text-sky-700 dark:text-sky-300 ring-1 ring-sky-500/30",
-  },
-  unknown: {
-    label: "Unreachable",
-    className: "bg-muted text-muted-foreground ring-1 ring-foreground/15",
-  },
+const HEALTH_BADGE_CLASSES: Record<ServiceHealthLevel, string> = {
+  operational:
+    "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-500/30",
+  degraded:
+    "bg-amber-500/15 text-amber-700 dark:text-amber-300 ring-1 ring-amber-500/30",
+  outage: "bg-destructive/15 text-destructive ring-1 ring-destructive/30",
+  maintenance:
+    "bg-sky-500/15 text-sky-700 dark:text-sky-300 ring-1 ring-sky-500/30",
+  unknown: "bg-muted text-muted-foreground ring-1 ring-foreground/15",
 };
 
 function HealthStatusIcon({ health }: { health: ServiceHealthLevel }) {
@@ -96,12 +78,18 @@ export interface ServiceStatusPanelProps {
 }
 
 export function ServiceStatusPanel({ data }: ServiceStatusPanelProps) {
+  const t = useTranslations();
   const [searchQuery, setSearchQuery] = React.useState("");
   const [healthFilter, setHealthFilter] = React.useState<string>("all");
 
   const unreachableServices = data.services.filter(
     (s) => s.health === "unknown" || Boolean(s.error)
   );
+  const impactedCount =
+    data.summary.degraded +
+    data.summary.outage +
+    data.summary.maintenance +
+    data.summary.unknown;
 
   const filteredServices = React.useMemo(() => {
     const needle = searchQuery.trim().toLowerCase();
@@ -138,22 +126,18 @@ export function ServiceStatusPanel({ data }: ServiceStatusPanelProps) {
           <KpiGrid>
             <StaggerItem>
               <KpiCard
-                title="Monitored Services"
+                title={t("status.kpiTotal")}
                 value={data.summary.total}
-                description={`Last checked ${formatTimestamp(data.fetchedAt)}`}
+                description={`${t("status.checkedPrefix")} ${formatTimestamp(data.fetchedAt)}`}
                 icon={<ActivityIcon />}
                 tone="default"
               />
             </StaggerItem>
             <StaggerItem>
               <KpiCard
-                title="Operational"
+                title={t("status.kpiOperational")}
                 value={data.summary.operational}
-                description={`${Math.round(
-                  (data.summary.operational /
-                    Math.max(1, data.summary.total)) *
-                    100
-                )}% healthy endpoints`}
+                description={t("status.kpiOperationalDesc")}
                 icon={<CheckCircle2Icon />}
                 tone={
                   data.summary.operational === data.summary.total
@@ -164,28 +148,28 @@ export function ServiceStatusPanel({ data }: ServiceStatusPanelProps) {
             </StaggerItem>
             <StaggerItem>
               <KpiCard
-                title="Degraded / Unreachable"
-                value={
-                  data.summary.degraded +
-                  data.summary.outage +
-                  data.summary.unknown
-                }
-                description={`${data.summary.degraded} degraded, ${data.summary.outage} outage, ${data.summary.unknown} offline`}
+                title={t("status.kpiDegraded")}
+                value={impactedCount}
+                description={t("status.kpiDegradedDesc", {
+                  outage: data.summary.outage,
+                  degraded: data.summary.degraded + data.summary.unknown,
+                  maintenance: data.summary.maintenance,
+                })}
                 icon={<AlertTriangleIcon />}
                 tone={
                   data.summary.outage > 0
                     ? "danger"
-                    : data.summary.degraded + data.summary.unknown > 0
-                    ? "warning"
-                    : "success"
+                    : impactedCount > 0
+                      ? "warning"
+                      : "success"
                 }
               />
             </StaggerItem>
             <StaggerItem>
               <KpiCard
-                title="Active Incidents"
+                title={t("status.kpiIncidents")}
                 value={data.summary.activeIncidents}
-                description="Across Microsoft 365, Azure & External IT"
+                description={t("status.kpiIncidentsDesc")}
                 icon={<ServerCrashIcon />}
                 tone={data.summary.activeIncidents > 0 ? "danger" : "success"}
               />
@@ -197,12 +181,12 @@ export function ServiceStatusPanel({ data }: ServiceStatusPanelProps) {
           <Alert variant="destructive">
             <AlertTriangleIcon />
             <AlertTitle>
-              Upstream Status Feed Degraded ({unreachableServices.length} of{" "}
-              {data.services.length} services)
+              {t("status.degradedAlertTitle")} ({unreachableServices.length} /{" "}
+              {data.services.length})
             </AlertTitle>
             <AlertDescription>
               {unreachableServices
-                .map((s) => `${s.name}: ${s.error ?? s.statusLabel}`)
+                .map((s) => `${s.name}: ${s.error ?? t(`status.statusText.${s.health}`)}`)
                 .join(" | ")}
             </AlertDescription>
           </Alert>
@@ -224,17 +208,17 @@ export function ServiceStatusPanel({ data }: ServiceStatusPanelProps) {
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Filter by provider, service name, category, or incident..."
-                  aria-label="Search external services status"
+                  placeholder={t("status.searchPlaceholder")}
+                  aria-label={t("status.searchAria")}
                   className="pl-8"
                 />
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
-                  { id: "all", label: "All Services" },
-                  { id: "operational", label: "Operational" },
-                  { id: "issues", label: "Impacted / Degraded" },
+                  { id: "all", label: t("status.tabAll") },
+                  { id: "operational", label: t("status.tabOperational") },
+                  { id: "issues", label: t("status.tabImpacted") },
                 ].map((tab) => (
                   <Button
                     key={tab.id}
@@ -251,18 +235,24 @@ export function ServiceStatusPanel({ data }: ServiceStatusPanelProps) {
 
             {filteredServices.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed py-12 text-center">
-                <p className="text-sm font-medium">
-                  No services match the selected filter.
-                </p>
+                <p className="text-sm font-medium">{t("status.emptyTitle")}</p>
                 <p className="text-xs text-muted-foreground">
-                  Reset the search query or switch back to All Services.
+                  {t("status.emptyDesc")}
                 </p>
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <AnimatePresence initial={false}>
                   {filteredServices.map((svc) => {
-                    const badge = HEALTH_BADGE_STYLES[svc.health];
+                    const badgeClass = HEALTH_BADGE_CLASSES[svc.health];
+                    const badgeLabel = t(`status.healthLabels.${svc.health}`);
+                    const categoryLabel =
+                      svc.category === "Microsoft Cloud & M365" ||
+                      svc.category === "Cloud Infrastructure" ||
+                      svc.category === "Developer & DevOps" ||
+                      svc.category === "Network & Edge"
+                        ? t(`status.categories.${svc.category}`)
+                        : svc.category;
                     return (
                       <motion.div
                         key={svc.id}
@@ -282,22 +272,26 @@ export function ServiceStatusPanel({ data }: ServiceStatusPanelProps) {
                                 </h3>
                               </div>
                               <p className="text-xs text-muted-foreground">
-                                {svc.category} · {svc.provider}
+                                {categoryLabel} · {svc.provider}
                               </p>
                             </div>
 
                             <span
                               className={cn(
                                 "inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-xs font-medium",
-                                badge.className
+                                badgeClass
                               )}
                             >
-                              {badge.label}
+                              {badgeLabel}
                             </span>
                           </div>
 
                           <p className="text-xs font-medium text-foreground">
-                            {svc.statusLabel}
+                            {svc.health === "operational"
+                              ? t("status.statusText.operational")
+                              : svc.health === "unknown"
+                                ? t("status.statusText.unknown")
+                                : svc.statusLabel}
                           </p>
 
                           {svc.error ? (
@@ -309,7 +303,9 @@ export function ServiceStatusPanel({ data }: ServiceStatusPanelProps) {
                           {svc.incidents.length > 0 ? (
                             <div className="space-y-2 border-t pt-2">
                               <p className="text-xs font-semibold text-destructive tabular-nums">
-                                Active Incidents ({svc.incidents.length})
+                                {t("status.activeIncidentsLabel", {
+                                  count: svc.incidents.length,
+                                })}
                               </p>
                               {svc.incidents.slice(0, 3).map((inc) => (
                                 <div
@@ -329,7 +325,8 @@ export function ServiceStatusPanel({ data }: ServiceStatusPanelProps) {
                                   </p>
                                   <div className="flex items-center justify-between pt-1 text-[11px] text-muted-foreground tabular-nums">
                                     <span>
-                                      Updated {formatTimestamp(inc.updatedAt)}
+                                      {t("status.updatedPrefix")}{" "}
+                                      {formatTimestamp(inc.updatedAt)}
                                     </span>
                                     {inc.url &&
                                     inc.url.startsWith("https://") ? (
@@ -339,13 +336,20 @@ export function ServiceStatusPanel({ data }: ServiceStatusPanelProps) {
                                         rel="noopener noreferrer"
                                         className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
                                       >
-                                        Details
+                                        {t("status.detailsLink")}
                                         <ExternalLinkIcon className="size-3" />
                                       </a>
                                     ) : null}
                                   </div>
                                 </div>
                               ))}
+                              {svc.incidents.length > 3 ? (
+                                <p className="text-xs text-muted-foreground tabular-nums">
+                                  {t("status.moreIncidents", {
+                                    count: svc.incidents.length - 3,
+                                  })}
+                                </p>
+                              ) : null}
                             </div>
                           ) : null}
                         </div>
@@ -353,7 +357,8 @@ export function ServiceStatusPanel({ data }: ServiceStatusPanelProps) {
                         <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 text-xs text-muted-foreground">
                           <span className="inline-flex items-center gap-1 tabular-nums">
                             <ClockIcon className="size-3.5" />
-                            Checked {formatTimestamp(svc.lastCheckedAt)}
+                            {t("status.checkedPrefix")}{" "}
+                            {formatTimestamp(svc.lastCheckedAt)}
                           </span>
 
                           {svc.sourceUrl.startsWith("https://") ? (
@@ -369,7 +374,7 @@ export function ServiceStatusPanel({ data }: ServiceStatusPanelProps) {
                                 "gap-1"
                               )}
                             >
-                              Status Page
+                              {t("status.statusPageBtn")}
                               <ExternalLinkIcon className="size-3" />
                             </a>
                           ) : null}

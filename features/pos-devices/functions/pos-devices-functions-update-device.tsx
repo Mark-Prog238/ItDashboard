@@ -11,6 +11,8 @@ import {
 import type { Devices, PosUnitId } from "@/features/pos-devices/types";
 import { logAudit } from "@/lib/audit";
 import { CACHE_TAGS } from "@/lib/cache-tags";
+import { getServerT } from "@/lib/i18n/server";
+import type { Translator } from "@/lib/i18n/translate";
 import { createChildLogger } from "@/lib/logger";
 
 const log = createChildLogger("pos-devices:actions");
@@ -18,88 +20,79 @@ const log = createChildLogger("pos-devices:actions");
 const OPTIONAL_IPV4_RE =
   /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 
-const createDeviceSchema = z.object({
-  ValkirePosUnitID: z
-    .union([z.string().trim().max(50), z.number().int().positive()])
-    .optional(),
-  ValkirePosUnitCode: z.number().int().positive().optional(),
-  Name: z.string().trim().max(50, "Name must be at most 50 characters").optional(),
-  Description: z
-    .string()
-    .trim()
-    .max(50, "Description must be at most 50 characters")
-    .optional()
-    .nullable(),
-  Vehicle: z
-    .string()
-    .trim()
-    .min(1, "Vehicle registration is required")
-    .max(50, "Vehicle registration must be at most 50 characters"),
-  VehicleType: z.number().int().min(1).max(10).optional().nullable(),
-  PosCurrentIPV4: z
-    .string()
-    .trim()
-    .max(50)
-    .refine((val) => val === "" || OPTIONAL_IPV4_RE.test(val), {
-      message: "PosCurrentIPV4 must be a valid IPv4 address or empty",
-    })
-    .optional()
-    .nullable(),
-  FiscBusinessPremiseID: z
-    .string()
-    .trim()
-    .min(1, "FiscBusinessPremiseID is required")
-    .max(50, "FiscBusinessPremiseID must be at most 50 characters"),
-  FiscElectronicDeviceID: z
-    .string()
-    .trim()
-    .min(1, "FiscElectronicDeviceID is required")
-    .max(50, "FiscElectronicDeviceID must be at most 50 characters"),
-  FiscInvoiceNo: z.number().int().optional(),
-});
+function buildCreateDeviceSchema(t: Translator) {
+  const maxMsg = t("posDevices.server.maxLength");
+  return z.object({
+    ValkirePosUnitID: z
+      .union([z.string().trim().max(50, maxMsg), z.number().int().positive()])
+      .optional(),
+    ValkirePosUnitCode: z.number().int().positive().optional(),
+    Name: z.string().trim().max(50, maxMsg).optional(),
+    Description: z.string().trim().max(50, maxMsg).optional().nullable(),
+    Vehicle: z
+      .string()
+      .trim()
+      .min(1, t("posDevices.server.vehicleRequired"))
+      .max(50, maxMsg),
+    VehicleType: z.number().int().min(1).max(10).optional().nullable(),
+    PosCurrentIPV4: z
+      .string()
+      .trim()
+      .max(50, maxMsg)
+      .refine((val) => val === "" || OPTIONAL_IPV4_RE.test(val), {
+        message: t("posDevices.server.invalidIp"),
+      })
+      .optional()
+      .nullable(),
+    FiscBusinessPremiseID: z
+      .string()
+      .trim()
+      .min(1, t("posDevices.server.premiseRequired"))
+      .max(50, maxMsg),
+    FiscElectronicDeviceID: z
+      .string()
+      .trim()
+      .min(1, t("posDevices.server.deviceRequired"))
+      .max(50, maxMsg),
+    FiscInvoiceNo: z.number().int().optional(),
+  });
+}
 
-const updateDeviceSchema = z.object({
-  ValkirePosUnitID: z.union([
-    z.string().trim().min(1, "ValkirePosUnitID is required").max(50),
-    z.number().int().positive(),
-  ]),
-  Vehicle: z
-    .string()
-    .trim()
-    .min(1, "Vehicle registration is required")
-    .max(50, "Vehicle registration must be at most 50 characters"),
-  FiscBusinessPremiseID: z
-    .string()
-    .trim()
-    .min(1, "FiscBusinessPremiseID is required")
-    .max(50, "FiscBusinessPremiseID must be at most 50 characters"),
-  FiscElectronicDeviceID: z
-    .string()
-    .trim()
-    .min(1, "FiscElectronicDeviceID is required")
-    .max(50, "FiscElectronicDeviceID must be at most 50 characters"),
-  Name: z
-    .string()
-    .trim()
-    .max(50, "Name must be at most 50 characters")
-    .optional()
-    .nullable(),
-  Description: z
-    .string()
-    .trim()
-    .max(50, "Description must be at most 50 characters")
-    .optional()
-    .nullable(),
-  PosCurrentIPV4: z
-    .string()
-    .trim()
-    .max(50)
-    .refine((val) => val === "" || OPTIONAL_IPV4_RE.test(val), {
-      message: "PosCurrentIPV4 must be a valid IPv4 address or empty",
-    })
-    .optional()
-    .nullable(),
-});
+function buildUpdateDeviceSchema(t: Translator) {
+  const maxMsg = t("posDevices.server.maxLength");
+  return z.object({
+    ValkirePosUnitID: z.union([
+      z.string().trim().min(1, t("posDevices.server.missingDeviceId")).max(50),
+      z.number().int().positive(),
+    ]),
+    Vehicle: z
+      .string()
+      .trim()
+      .min(1, t("posDevices.server.vehicleRequired"))
+      .max(50, maxMsg),
+    FiscBusinessPremiseID: z
+      .string()
+      .trim()
+      .min(1, t("posDevices.server.premiseRequired"))
+      .max(50, maxMsg),
+    FiscElectronicDeviceID: z
+      .string()
+      .trim()
+      .min(1, t("posDevices.server.deviceRequired"))
+      .max(50, maxMsg),
+    Name: z.string().trim().max(50, maxMsg).optional().nullable(),
+    Description: z.string().trim().max(50, maxMsg).optional().nullable(),
+    PosCurrentIPV4: z
+      .string()
+      .trim()
+      .max(50, maxMsg)
+      .refine((val) => val === "" || OPTIONAL_IPV4_RE.test(val), {
+        message: t("posDevices.server.invalidIp"),
+      })
+      .optional()
+      .nullable(),
+  });
+}
 
 function invalidateDeviceCaches() {
   for (const tag of [
@@ -122,6 +115,7 @@ export type DeviceMutationResult =
 export async function createDeviceAction(
   rawInput: unknown
 ): Promise<DeviceMutationResult> {
+  const t = await getServerT();
   const auth = await requireAuthorized(
     "MOBILE_POS_DEVICES_CREATE",
     "pos_device_create",
@@ -131,10 +125,10 @@ export async function createDeviceAction(
     return { ok: false, error: auth.error };
   }
 
-  const parsed = createDeviceSchema.safeParse(rawInput);
+  const parsed = buildCreateDeviceSchema(t).safeParse(rawInput);
   if (!parsed.success) {
     const firstIssue =
-      parsed.error.issues[0]?.message ?? "Neveljavni podatki za POS enoto.";
+      parsed.error.issues[0]?.message ?? t("posDevices.validationErrorTitle");
     await logAudit({
       userId: auth.session.user.id,
       userEmail: auth.session.user.email,
@@ -183,22 +177,30 @@ export async function createDeviceAction(
 
     return {
       ok: true,
-      message: "POS enota je bila uspešno dodana.",
+      message: t("posDevices.server.createSuccess", {
+        id: String(created.ValkirePosUnitID),
+        vehicle: created.Vehicle ?? "",
+      }),
       device: created,
     };
   } catch (err) {
     log.error({ err }, "Failed to create POS unit");
+    const errMsg = err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300);
     await logAudit({
       userId: auth.session.user.id,
       userEmail: auth.session.user.email,
       action: "pos_device_create",
       resourceType: "ValkirePosUnit",
       status: "error",
-      details: { reason: "database_error" },
+      details: {
+        reason: "database_error",
+        errorName: err instanceof Error ? err.name : "Error",
+        errorMessage: errMsg,
+      },
     });
     return {
       ok: false,
-      error: "Napaka pri shranjevanju POS enote v bazo.",
+      error: t("posDevices.server.dbSaveError"),
     };
   }
 }
@@ -206,6 +208,7 @@ export async function createDeviceAction(
 export async function updateDeviceAction(
   rawInput: unknown
 ): Promise<DeviceMutationResult> {
+  const t = await getServerT();
   const auth = await requireAuthorized(
     "MOBILE_POS_DEVICES_EDIT",
     "pos_device_edit",
@@ -215,10 +218,10 @@ export async function updateDeviceAction(
     return { ok: false, error: auth.error };
   }
 
-  const parsed = updateDeviceSchema.safeParse(rawInput);
+  const parsed = buildUpdateDeviceSchema(t).safeParse(rawInput);
   if (!parsed.success) {
     const firstIssue =
-      parsed.error.issues[0]?.message ?? "Neveljavni podatki za posodobitev.";
+      parsed.error.issues[0]?.message ?? t("posDevices.validationErrorTitle");
     await logAudit({
       userId: auth.session.user.id,
       userEmail: auth.session.user.email,
@@ -240,7 +243,23 @@ export async function updateDeviceAction(
 
   try {
     const before = await getDeviceById(unitId);
-    await updateDeviceData({
+    if (!before) {
+      await logAudit({
+        userId: auth.session.user.id,
+        userEmail: auth.session.user.email,
+        action: "pos_device_edit",
+        resourceType: "ValkirePosUnit",
+        resourceId: String(unitId),
+        status: "failure",
+        details: { reason: "not_found" },
+      });
+      return {
+        ok: false,
+        error: t("posDevices.server.deviceNotFound"),
+      };
+    }
+
+    const updateRes = await updateDeviceData({
       ValkirePosUnitID: unitId,
       Vehicle: parsed.data.Vehicle,
       FiscBusinessPremiseID: parsed.data.FiscBusinessPremiseID,
@@ -249,6 +268,23 @@ export async function updateDeviceAction(
       Description: parsed.data.Description,
       PosCurrentIPV4: parsed.data.PosCurrentIPV4,
     });
+
+    if ((updateRes.rowsAffected?.[0] ?? 0) === 0) {
+      await logAudit({
+        userId: auth.session.user.id,
+        userEmail: auth.session.user.email,
+        action: "pos_device_edit",
+        resourceType: "ValkirePosUnit",
+        resourceId: String(unitId),
+        status: "failure",
+        details: { reason: "not_found" },
+      });
+      return {
+        ok: false,
+        error: t("posDevices.server.deviceNotFound"),
+      };
+    }
+
     const after = (await getDeviceById(unitId)) ?? {
       ...before,
       ...parsed.data,
@@ -271,10 +307,14 @@ export async function updateDeviceAction(
 
     return {
       ok: true,
-      message: "POS enota je bila uspešno posodobljena.",
+      message: t("posDevices.server.updateSuccess", {
+        id: String(unitId),
+        vehicle: parsed.data.Vehicle,
+      }),
     };
   } catch (err) {
     log.error({ err, unitId }, "Failed to update POS unit");
+    const errMsg = err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300);
     await logAudit({
       userId: auth.session.user.id,
       userEmail: auth.session.user.email,
@@ -282,11 +322,15 @@ export async function updateDeviceAction(
       resourceType: "ValkirePosUnit",
       resourceId: String(unitId),
       status: "error",
-      details: { reason: "database_error" },
+      details: {
+        reason: "database_error",
+        errorName: err instanceof Error ? err.name : "Error",
+        errorMessage: errMsg,
+      },
     });
     return {
       ok: false,
-      error: "Napaka pri posodabljanju POS enote v bazi.",
+      error: t("posDevices.server.dbSaveError"),
     };
   }
 }

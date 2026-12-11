@@ -11,6 +11,7 @@ import {
 } from "@/features/auth/functions/auth-ldap-helper";
 import { HypervInventoryView } from "@/features/hyperv/components/hyperv-inventory-view";
 import { getHypervInventory } from "@/features/hyperv/queries/hyperv-queries";
+import { getServerT } from "@/lib/i18n/server";
 
 function HypervPageSkeleton() {
   return (
@@ -31,17 +32,20 @@ function HypervPageSkeleton() {
 }
 
 async function HypervInventoryContent() {
-  const authResult = await requireAuthorized(
-    "HYPERV_VIEW",
-    "hyperv_inventory_view",
-    "hyperv_inventory"
-  );
+  const [authResult, t] = await Promise.all([
+    requireAuthorized(
+      "HYPERV_VIEW",
+      "hyperv_inventory_view",
+      "hyperv_inventory"
+    ),
+    getServerT(),
+  ]);
 
   if (!authResult.ok) {
     return (
       <UnauthorizedState
-        title="Access Restricted"
-        description="You do not have permission to view Hyper-V Infrastructure Inventory."
+        title={t("common.accessRestricted")}
+        description={t("common.accessRestrictedDescription")}
       />
     );
   }
@@ -53,16 +57,16 @@ async function HypervInventoryContent() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Infrastructure"
-        title="Hyper-V Hosts & Virtual Servers Inventory"
-        description="Unified search, resource tracking, and lifecycle management for physical Hyper-V hypervisors and virtual machines."
+        eyebrow={t("hyperv.eyebrow")}
+        title={t("hyperv.pageTitle")}
+        description={t("hyperv.pageDesc")}
         actions={
           <Link
             href="/infrastructure"
             className={buttonVariants({ variant: "outline", size: "default" })}
           >
             <LayoutDashboardIcon className="size-4" />
-            Infrastructure Overview
+            {t("infrastructure.overviewTitle")}
           </Link>
         }
       />

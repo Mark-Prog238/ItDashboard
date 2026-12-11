@@ -8,6 +8,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { requireAuthorized } from "@/features/auth/functions/auth-ldap-helper";
 import { AdvisoriesPanel } from "@/features/security-advisories/components/advisories-panel";
 import { getSecurityAdvisories } from "@/features/security-advisories/queries/advisories-queries";
+import { getServerLocale } from "@/lib/i18n/server";
+import { createTranslator } from "@/lib/i18n/translate";
 
 function AdvisoriesPageSkeleton() {
   return (
@@ -28,17 +30,21 @@ function AdvisoriesPageSkeleton() {
 }
 
 async function SecurityAdvisoriesContent() {
-  const authResult = await requireAuthorized(
-    "SECURITY_ADVISORIES_VIEW",
-    "security_advisories_view",
-    "security_advisories"
-  );
+  const [authResult, locale] = await Promise.all([
+    requireAuthorized(
+      "SECURITY_ADVISORIES_VIEW",
+      "security_advisories_view",
+      "security_advisories"
+    ),
+    getServerLocale(),
+  ]);
+  const t = createTranslator(locale);
 
   if (!authResult.ok) {
     return (
       <UnauthorizedState
-        title="Access Restricted"
-        description="You do not have permission to view Security Advisories."
+        title={t("common.accessRestricted")}
+        description={t("common.accessRestrictedDescription")}
       />
     );
   }
@@ -48,16 +54,16 @@ async function SecurityAdvisoriesContent() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Security & Status"
-        title="Security Threat & Updates Panel"
-        description="Consolidated Ubuntu Security Notices (USN), CISA Known Exploited Vulnerabilities (KEV), and NIST NVD CVE advisories."
+        eyebrow={t("advisories.eyebrow")}
+        title={t("advisories.pageTitle")}
+        description={t("advisories.pageDesc")}
         actions={
           <Link
             href="/status"
             className={buttonVariants({ variant: "outline", size: "default" })}
           >
             <ActivityIcon className="size-4" />
-            Services Status
+            {t("nav.items.services-status")}
           </Link>
         }
       />
