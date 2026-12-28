@@ -240,13 +240,13 @@ const sl = {
     externalLinkToggle: "Odpri kot zunanjo povezavo (v novem zavihku)",
     deleteCategoryConfirmTitle: "Izbrišem kategorijo?",
     deleteCategoryConfirmDesc:
-      "Kategorija \"{title}\" in vse njene povezave bodo odstranjene iz vaše postavitve.",
+      'Kategorija "{title}" in vse njene povezave bodo odstranjene iz vaše postavitve.',
     resetConfirmTitle: "Ponastavim stranski meni?",
     resetConfirmDesc:
       "Vse prilagoditve stranskega menija bodo odstranjene in obnovljena bo privzeta postavitev za vaše AD pravice.",
     searchIcons: "Išči ikone",
     searchIconsPlaceholder: "Išči po imenu ali ključnih besedah...",
-    noIconsMatch: "Nobena ikona ne ustreza \"{query}\".",
+    noIconsMatch: 'Nobena ikona ne ustreza "{query}".',
     iconTooltip: "Ikona {label}",
     savedToastTitle: "Postavitev shranjena",
     savedToastDesc: "Vaš stranski meni je bil uspešno posodobljen.",
@@ -261,9 +261,11 @@ const sl = {
     validationCategoryRequired: "Izberite kategorijo.",
     validationUnauthorizedRoute:
       "Nimate dovoljenja za dodajanje ene ali več izbranih notranjih poti.",
-    validationMaxCategories: "Doseženo je največje dovoljeno število kategorij.",
+    validationMaxCategories:
+      "Doseženo je največje dovoljeno število kategorij.",
     validationMaxItems: "Doseženo je največje dovoljeno število povezav.",
-    validationInvalidPayload: "Neveljavni podatki nastavitve stranskega menija.",
+    validationInvalidPayload:
+      "Neveljavni podatki nastavitve stranskega menija.",
   },
   dashboard: {
     eyebrow: "Pregled sistema",
@@ -281,7 +283,8 @@ const sl = {
     noGroupsDesc:
       "Vašemu računu še ni dodeljena nobena AD skupina za module. Obrnite se na IT oddelek ali prilagodite osebne povezave v nastavitvah.",
     sessionOverviewTitle: "Pregled dovoljenj seje",
-    sessionOverviewDesc: "Stanje Active Directory pooblastil za vašo trenutno sejo",
+    sessionOverviewDesc:
+      "Stanje Active Directory pooblastil za vašo trenutno sejo",
     authorizedModulesLabel: "modulov",
     tabAll: "Vsa področja",
     tabOps: "Operacije in infra",
@@ -329,19 +332,26 @@ const sl = {
     openModule: "Odpri modul",
     modules: {
       posDevicesTitle: "Mobile POS naprave",
-      posDevicesDesc: "Pregled POS terminalov, IP naslovov in oddaljenega VNC dostopa.",
+      posDevicesDesc:
+        "Pregled POS terminalov, IP naslovov in oddaljenega VNC dostopa.",
       posUsersTitle: "Mobile POS operaterji",
-      posUsersDesc: "Upravljanje podatkov voznikov, davčnih številk in PIN poverilnic.",
+      posUsersDesc:
+        "Upravljanje podatkov voznikov, davčnih številk in PIN poverilnic.",
       primopredajaTitle: "Primopredaja opreme",
-      primopredajaDesc: "Priprava in izvoz uradnih DOCX in PDF zapisnikov primopredaje.",
+      primopredajaDesc:
+        "Priprava in izvoz uradnih DOCX in PDF zapisnikov primopredaje.",
       hypervTitle: "Hyper-V inventar",
-      hypervDesc: "Evidenca fizičnih gostiteljev, VM strežnikov, omrežij in virov.",
+      hypervDesc:
+        "Evidenca fizičnih gostiteljev, VM strežnikov, omrežij in virov.",
       advisoriesTitle: "Varnostna obvestila",
-      advisoriesDesc: "Spremljanje Ubuntu USN, NVD CVE in CISA KEV ranljivosti.",
+      advisoriesDesc:
+        "Spremljanje Ubuntu USN, NVD CVE in CISA KEV ranljivosti.",
       statusTitle: "Stanje storitev",
-      statusDesc: "Nadzor stanja Microsoft 365, Azure, GitHub, AWS in drugih storitev.",
+      statusDesc:
+        "Nadzor stanja Microsoft 365, Azure, GitHub, AWS in drugih storitev.",
       adminLogsTitle: "Revizijski dnevniki",
-      adminLogsDesc: "Pregled sistemske revizijske sledi, arhiviranja in varnostnih kopij.",
+      adminLogsDesc:
+        "Pregled sistemske revizijske sledi, arhiviranja in varnostnih kopij.",
     },
     domains: {
       posUnits: "POS enote",
@@ -452,7 +462,8 @@ const sl = {
     createSuccessTitle: "POS enota dodana",
     updateFailedTitle: "Posodobitev POS enote ni uspela",
     updateSuccessTitle: "POS enota posodobljena",
-    unexpectedError: "Prišlo je do nepričakovane napake pri komunikaciji s strežnikom.",
+    unexpectedError:
+      "Prišlo je do nepričakovane napake pri komunikaciji s strežnikom.",
     vncDialogTitle: "Oddaljena VNC povezava — {unit}",
     vncNoIp: "Brez IPv4 naslova",
     vncChecking: "Preverjam VNC vrata 5900...",
@@ -472,9 +483,11 @@ const sl = {
     vncCopyHost: "Kopiraj naslov",
     vncCopyCli: "Kopiraj ukaz",
     vncInvalidIpTitle: "Neveljaven IP naslov za VNC",
-    vncInvalidIpDesc: "Podani IP naslov ni veljaven za vzpostavitev VNC povezave.",
+    vncInvalidIpDesc:
+      "Podani IP naslov ni veljaven za vzpostavitev VNC povezave.",
     vncPingFailedTitle: "Preverjanje VNC ni uspelo",
-    vncCheckNetworkError: "Napaka pri povezavi s strežnikom med preverjanjem VNC.",
+    vncCheckNetworkError:
+      "Napaka pri povezavi s strežnikom med preverjanjem VNC.",
     toastPingOnlineTitle: "Naprava {ip} ONLINE",
     toastPingOnlineDesc: "Vrata 5900 so dosegljiva ({ms} ms).",
     toastPingOfflineTitle: "Naprava {ip} OFFLINE",
@@ -489,12 +502,15 @@ const sl = {
       deviceNotFound: "POS enota s tem ID-jem ne obstaja več.",
       duplicateError: "Zapis s tem identifikatorjem ali oznako že obstaja.",
       createSuccess: "Nova POS enota #{id} ({vehicle}) je bila uspešno dodana.",
-      updateSuccess: "POS enota #{id} ({vehicle}) je bila uspešno posodobljena.",
+      updateSuccess:
+        "POS enota #{id} ({vehicle}) je bila uspešno posodobljena.",
       dbSaveError: "Napaka pri shranjevanju v bazo podatkov.",
       vncTargetRequired: "IP naslov je obvezen.",
       vncInvalidIpv4: "Vnesite veljaven IPv4 naslov.",
-      vncPrivateOnly: "Dovoljeno je le preverjanje znotraj zasebnega omrežja POS naprav.",
-      vncNetworkOrBroadcast: "Omrežni ali oddajni (broadcast) naslovi niso dovoljeni.",
+      vncPrivateOnly:
+        "Dovoljeno je le preverjanje znotraj zasebnega omrežja POS naprav.",
+      vncNetworkOrBroadcast:
+        "Omrežni ali oddajni (broadcast) naslovi niso dovoljeni.",
       vncInvalidPort: "Neveljavna številka vrat.",
       vncTimeout: "Časovna omejitev povezave na vrata {port} je potekla.",
       vncRefused: "Povezava zavrnjena ali gostitelj ni dosegljiv.",
@@ -646,7 +662,7 @@ const sl = {
       emptyRowPrompt: "Kliknite 'Dodaj vrstico' ali prilepite iz Excela.",
       typePlaceholder: "npr. Prenosnik",
       modelPlaceholder: "npr. ThinkPad T14",
-      assetPlaceholder: "OPT-...",
+      assetPlaceholder: "OPR-...",
       serialPlaceholder: "SN-...",
       removeRowAria: "Odstrani vrstico {index}",
       conditions: {
@@ -659,7 +675,7 @@ const sl = {
         "Kopirajte stolpce iz Excela (Vrsta, Model, Serijska št., Inv. št., Stanje) in jih prilepite spodaj.",
       pasteTextareaAria: "Podatki iz preglednice",
       pasteTextareaPlaceholder:
-        "Prenosnik\tThinkPad T14\tSN-ABC123\tOPT-101\tNovo\nMonitor\tDell U2723\tSN-DEF456\tOPT-102\tRabljeno",
+        "Prenosnik\tThinkPad T14\tSN-ABC123\tOPR-101\tNovo\nMonitor\tDell U2723\tSN-DEF456\tOPR-102\tRabljeno",
       pasteHint:
         "Vsaka vrstica predstavlja en kos opreme. Polja naj bodo ločena s tabulatorjem, podpičjem ali vejico.",
       pasteSubmit: "Uvozi vrstice",
@@ -762,7 +778,8 @@ const sl = {
     addFirstHostBtn: "Dodaj prvega gostitelja",
     confirmDeleteWarning: "Kliknite znova za potrditev brisanja",
     chartHostResourcesTitle: "Poraba virov po gostiteljih",
-    chartHostResourcesDesc: "Dodeljen RAM (GB) in vCPU na posameznem gostitelju",
+    chartHostResourcesDesc:
+      "Dodeljen RAM (GB) in vCPU na posameznem gostitelju",
     chartVmStatusTitle: "Stanje navideznih strojev",
     chartVmStatusDesc: "Porazdelitev VM po operativnem stanju",
     noHostsYet: "Še ni gostiteljev",
@@ -800,7 +817,8 @@ const sl = {
       osVersion: "Različica OS",
       location: "Lokacija",
       notes: "Opombe",
-      validationError: "Preverite obvezna polja in številske vrednosti gostitelja.",
+      validationError:
+        "Preverite obvezna polja in številske vrednosti gostitelja.",
       createSuccess: "Hyper-V gostitelj ustvarjen",
       updateSuccess: "Hyper-V gostitelj posodobljen",
       deleteSuccess: "Hyper-V gostitelj izbrisan",
@@ -933,7 +951,8 @@ const sl = {
     kpiOperational: "Delujejo brezhibno",
     kpiOperationalDesc: "Vse komponente operativne",
     kpiDegraded: "Omejitve / vzdrževanje / izpadi",
-    kpiDegradedDesc: "{outage} izpadov · {degraded} motenj · {maintenance} vzdrževanj",
+    kpiDegradedDesc:
+      "{outage} izpadov · {degraded} motenj · {maintenance} vzdrževanj",
     kpiIncidents: "Aktivni incidenti",
     kpiIncidentsDesc: "Nepotrjeni ali odprti incidenti",
     degradedAlertTitle: "Nekatere statusne strani niso bile dosegljive",

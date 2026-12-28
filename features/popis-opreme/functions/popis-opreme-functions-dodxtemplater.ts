@@ -87,13 +87,7 @@ const primopredajaSchema = z
       .trim()
       .min(1, "Vrsta primopredaje je obvezna.")
       .max(32),
-    razlozOpomba: z
-      .string()
-      .trim()
-      .toUpperCase()
-      .max(1000)
-      .optional()
-      .default(""),
+    razlozOpomba: z.string().trim().max(1000).optional().default(""),
     responsablePerson: z
       .string()
       .trim()
@@ -308,7 +302,8 @@ export const pripraviPopisFile = async (
   const parsedData = primopredajaSchema.safeParse(customData);
   if (!parsedData.success) {
     const firstIssue =
-      parsedData.error.issues[0]?.message ?? t("primopredaja.server.invalidPayload");
+      parsedData.error.issues[0]?.message ??
+      t("primopredaja.server.invalidPayload");
     log.warn(
       {
         userId: authz.session.user.id,

@@ -242,13 +242,13 @@ const en: Dictionary = {
     externalLinkToggle: "Open as external link (new tab)",
     deleteCategoryConfirmTitle: "Delete category?",
     deleteCategoryConfirmDesc:
-      "Category \"{title}\" and all its links will be removed from your layout.",
+      'Category "{title}" and all its links will be removed from your layout.',
     resetConfirmTitle: "Reset sidebar layout?",
     resetConfirmDesc:
       "All sidebar customizations will be discarded and restored to the default layout for your AD permissions.",
     searchIcons: "Search icons",
     searchIconsPlaceholder: "Search by name or keyword...",
-    noIconsMatch: "No icons match \"{query}\".",
+    noIconsMatch: 'No icons match "{query}".',
     iconTooltip: "{label} icon",
     savedToastTitle: "Layout saved",
     savedToastDesc: "Your sidebar configuration has been updated.",
@@ -258,8 +258,7 @@ const en: Dictionary = {
     resetErrorToastTitle: "Failed to reset layout",
     validationTitleRequired: "Title is required.",
     validationUrlRequired: "URL is required.",
-    validationUrlInvalid:
-      "URL must start with '/', 'http://', or 'https://'.",
+    validationUrlInvalid: "URL must start with '/', 'http://', or 'https://'.",
     validationCategoryRequired: "Please select a category.",
     validationUnauthorizedRoute:
       "You do not have permission to add one or more selected internal routes.",
@@ -283,7 +282,8 @@ const en: Dictionary = {
     noGroupsDesc:
       "No domain AD groups are assigned to your account yet. Contact IT Administration to request module access or customize links in Settings.",
     sessionOverviewTitle: "Session Permission Overview",
-    sessionOverviewDesc: "Active Directory authorization status for your current session",
+    sessionOverviewDesc:
+      "Active Directory authorization status for your current session",
     authorizedModulesLabel: "modules",
     tabAll: "All Domains",
     tabOps: "Operations & Infra",
@@ -320,7 +320,8 @@ const en: Dictionary = {
     chartAuditDesc: "Authentication and operation outcomes",
     viewDetails: "View details",
     recentAdvisoriesTitle: "Latest Threat Advisories",
-    recentAdvisoriesDesc: "Recent entries from NVD CVE, CISA KEV, and Ubuntu USN",
+    recentAdvisoriesDesc:
+      "Recent entries from NVD CVE, CISA KEV, and Ubuntu USN",
     openAdvisories: "Open Advisories",
     cloudServicesTitle: "Cloud Service Status",
     cloudServicesDesc: "Prioritized feeds showing any current impact",
@@ -331,19 +332,24 @@ const en: Dictionary = {
     openModule: "Open module",
     modules: {
       posDevicesTitle: "Mobile POS Devices",
-      posDevicesDesc: "POS terminals inventory, IP addresses, and remote VNC access.",
+      posDevicesDesc:
+        "POS terminals inventory, IP addresses, and remote VNC access.",
       posUsersTitle: "Mobile POS Operators",
       posUsersDesc: "Manage driver details, VAT IDs, and POS credentials.",
       primopredajaTitle: "Equipment Handover",
-      primopredajaDesc: "Generate official DOCX and PDF equipment handover protocols.",
+      primopredajaDesc:
+        "Generate official DOCX and PDF equipment handover protocols.",
       hypervTitle: "Hyper-V Inventory",
       hypervDesc: "Track physical Hyper-V hosts, VMs, networks, and resources.",
       advisoriesTitle: "Security Advisories",
-      advisoriesDesc: "Monitor Ubuntu USN, NVD CVE, and CISA KEV vulnerabilities.",
+      advisoriesDesc:
+        "Monitor Ubuntu USN, NVD CVE, and CISA KEV vulnerabilities.",
       statusTitle: "Service Status",
-      statusDesc: "Live health monitoring for Microsoft 365, Azure, GitHub, AWS & GCP.",
+      statusDesc:
+        "Live health monitoring for Microsoft 365, Azure, GitHub, AWS & GCP.",
       adminLogsTitle: "Audit Logs",
-      adminLogsDesc: "Inspect system audit trail, archival, and database backups.",
+      adminLogsDesc:
+        "Inspect system audit trail, archival, and database backups.",
     },
     domains: {
       posUnits: "POS Units",
@@ -534,8 +540,7 @@ const en: Dictionary = {
     editRowAria: "Edit operator {id}",
     dialogCreateTitle: "Add New POS Operator",
     dialogEditTitle: "Update Operator",
-    dialogCreateDesc:
-      "Enter details for a new MobilePOS operator / driver.",
+    dialogCreateDesc: "Enter details for a new MobilePOS operator / driver.",
     dialogEditDesc:
       "Edit personal details, username, and VAT number for this operator.",
     fieldId: "ValkirePosUserID",
@@ -648,7 +653,7 @@ const en: Dictionary = {
       emptyRowPrompt: "Click 'Add Row' or paste rows from Excel.",
       typePlaceholder: "e.g. Laptop",
       modelPlaceholder: "e.g. ThinkPad T14",
-      assetPlaceholder: "OPT-...",
+      assetPlaceholder: "OPR-...",
       serialPlaceholder: "SN-...",
       removeRowAria: "Remove row {index}",
       conditions: {
@@ -661,7 +666,7 @@ const en: Dictionary = {
         "Copy columns from Excel (Type, Model, Serial Number, Asset Tag, Condition) and paste below.",
       pasteTextareaAria: "Spreadsheet rows",
       pasteTextareaPlaceholder:
-        "Laptop\tThinkPad T14\tSN-ABC123\tOPT-101\tNew\nMonitor\tDell U2723\tSN-DEF456\tOPT-102\tUsed",
+        "Laptop\tThinkPad T14\tSN-ABC123\tOPR-101\tNew\nMonitor\tDell U2723\tSN-DEF456\tOPR-102\tUsed",
       pasteHint:
         "Each line represents one item. Columns may be separated by tab, semicolon, or comma.",
       pasteSubmit: "Import Rows",
@@ -675,7 +680,8 @@ const en: Dictionary = {
     },
     validationMissingTitle: "Missing Details",
     validationRecipientRequired: "Enter the full name of the recipient.",
-    validationDepartmentRequired: "Enter the recipient's department or location.",
+    validationDepartmentRequired:
+      "Enter the recipient's department or location.",
     validationPersonRequired: "Enter the full name of the responsible person.",
     validationDateRequired: "Select the handover date.",
     validationItemsRequired: "Add at least one populated equipment row.",
@@ -802,7 +808,8 @@ const en: Dictionary = {
       osVersion: "OS Version",
       location: "Location",
       notes: "Notes",
-      validationError: "Check required fields and numeric host capacity values.",
+      validationError:
+        "Check required fields and numeric host capacity values.",
       createSuccess: "Hyper-V host created",
       updateSuccess: "Hyper-V host updated",
       deleteSuccess: "Hyper-V host deleted",
@@ -849,7 +856,8 @@ const en: Dictionary = {
       invalidVmId: "Invalid VM ID.",
       duplicateRecord: "A record with this name already exists.",
       foreignKeyHost: "Selected Hyper-V host does not exist.",
-      hostHasVms: "Cannot delete host while virtual machines are assigned to it.",
+      hostHasVms:
+        "Cannot delete host while virtual machines are assigned to it.",
       invalidPayload: "Invalid form payload.",
       dbError: "Hyper-V database operation failed.",
       hostCreatedMsg: "Host '{name}' has been created.",
@@ -934,7 +942,8 @@ const en: Dictionary = {
     kpiOperational: "Operational",
     kpiOperationalDesc: "All components healthy",
     kpiDegraded: "Issues / Maintenance",
-    kpiDegradedDesc: "{outage} outage · {degraded} degraded · {maintenance} maintenance",
+    kpiDegradedDesc:
+      "{outage} outage · {degraded} degraded · {maintenance} maintenance",
     kpiIncidents: "Active Incidents",
     kpiIncidentsDesc: "Open or unresolved incidents",
     degradedAlertTitle: "Some status feeds could not be reached",
@@ -1008,7 +1017,8 @@ const en: Dictionary = {
     opsArchiveDesc:
       "Move older audit records from the active table into the archive table.",
     opsRetentionLabel: "Active Retention (days)",
-    opsRetentionInvalid: "Enter a valid retention period between 1 and 3650 days.",
+    opsRetentionInvalid:
+      "Enter a valid retention period between 1 and 3650 days.",
     opsDryRunBtn: "Dry Run",
     opsRunArchiveBtn: "Archive Logs",
     opsConfirmArchiveBtn: "Confirm Archival",
@@ -1047,8 +1057,7 @@ const en: Dictionary = {
       invalidRetention: "Retention days must be between 1 and 3650.",
       dryRunResult:
         "Dry run: {count} records older than {days} days would be archived.",
-      archiveResult:
-        "Archived {count} records older than {days} days.",
+      archiveResult: "Archived {count} records older than {days} days.",
       archiveFailed: "Audit log archival failed.",
       backupSuccess: "JSON backup exported successfully.",
       backupFailed: "Failed to export JSON backup.",

@@ -50,7 +50,7 @@ const sourceFallbackCache = registerBoundedCache(
   new BoundedTtlCache<AdvisorySource, CachedSourceSnapshot>({
     maxEntries: 6,
     ttlMs: 60 * 60 * 1000,
-  })
+  }),
 );
 
 export function validateAllowlistedAdvisoryFeedUrl(rawUrl: string): URL {
@@ -99,7 +99,7 @@ function normalizeIsoDate(raw: unknown, fallbackIso: string): string {
 
 function mapCvssOrPriorityToSeverity(
   score: number | null,
-  rawSeverity?: string | null
+  rawSeverity?: string | null,
 ): AdvisorySeverity {
   if (rawSeverity) {
     const upper = rawSeverity.trim().toUpperCase();
@@ -120,7 +120,7 @@ function mapCvssOrPriorityToSeverity(
 function inferUbuntuSeverity(
   priority: string | undefined,
   title: string,
-  summary: string
+  summary: string,
 ): AdvisorySeverity {
   if (priority) {
     const mapped = mapCvssOrPriorityToSeverity(null, priority);
@@ -154,7 +154,7 @@ function inferUbuntuSeverity(
 
 async function readResponseTextWithLimit(
   response: Response,
-  maxBytes: number
+  maxBytes: number,
 ): Promise<string> {
   const contentLengthHeader = response.headers.get("content-length");
   if (contentLengthHeader) {
@@ -237,7 +237,7 @@ const ubuntuNoticeSchema = z
 
 function parseUbuntuNotices(
   payload: unknown,
-  fallbackIso: string
+  fallbackIso: string,
 ): SecurityAdvisory[] {
   const root =
     payload && typeof payload === "object"
@@ -246,8 +246,8 @@ function parseUbuntuNotices(
   const rawNotices = Array.isArray(root.notices)
     ? root.notices
     : Array.isArray(payload)
-    ? payload
-    : [];
+      ? payload
+      : [];
 
   const items: SecurityAdvisory[] = [];
   for (const rawItem of rawNotices.slice(0, 35)) {
@@ -255,8 +255,7 @@ function parseUbuntuNotices(
     if (!parsed.success) continue;
     const notice = parsed.data;
 
-    const title =
-      notice.title?.trim() || `${notice.id} Ubuntu Security Notice`;
+    const title = notice.title?.trim() || `${notice.id} Ubuntu Security Notice`;
     const summaryText =
       notice.summary?.trim() ||
       notice.description?.trim().slice(0, 280) ||
@@ -292,7 +291,7 @@ function parseUbuntuNotices(
         .map((r) => toSafeHttpsUrl(r))
         .find((r): r is string => r !== null) ??
       toSafeHttpsUrl(
-        `https://ubuntu.com/security/notices/${encodeURIComponent(notice.id)}`
+        `https://ubuntu.com/security/notices/${encodeURIComponent(notice.id)}`,
       );
 
     items.push({
@@ -348,7 +347,7 @@ function extractCisaKevIds(payload: unknown): string[] {
 
 function parseCisaKev(
   payload: unknown,
-  fallbackIso: string
+  fallbackIso: string,
 ): SecurityAdvisory[] {
   const root =
     payload && typeof payload === "object"
@@ -402,7 +401,7 @@ function parseCisaKev(
       affectedProducts: affected.length > 0 ? affected : ["Enterprise Systems"],
       publishedAt: normalizeIsoDate(item.dateAdded, fallbackIso),
       referenceUrl: toSafeHttpsUrl(
-        `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cveId)}`
+        `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cveId)}`,
       ),
     });
   }
@@ -423,7 +422,7 @@ const nvdCveItemSchema = z
                 lang: z.string().optional(),
                 value: z.string().optional(),
               })
-              .loose()
+              .loose(),
           )
           .optional(),
         metrics: z.record(z.string(), z.unknown()).optional(),
@@ -433,7 +432,7 @@ const nvdCveItemSchema = z
               .object({
                 url: z.string().optional(),
               })
-              .loose()
+              .loose(),
           )
           .optional(),
       })
@@ -478,7 +477,7 @@ function extractNvdMetrics(metrics: Record<string, unknown> | undefined): {
 
 function parseNvdCves(
   payload: unknown,
-  fallbackIso: string
+  fallbackIso: string,
 ): SecurityAdvisory[] {
   const root =
     payload && typeof payload === "object"
@@ -506,7 +505,7 @@ function parseNvdCves(
         .map((r) => toSafeHttpsUrl(r.url))
         .find((r): r is string => r !== null) ??
       toSafeHttpsUrl(
-        `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cveId)}`
+        `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cveId)}`,
       );
 
     items.push({
@@ -537,7 +536,7 @@ async function fetchSourceSafely(
   label: string,
   url: string,
   parser: (payload: unknown, fallbackIso: string) => SecurityAdvisory[],
-  checkedAt: string
+  checkedAt: string,
 ): Promise<SourceFetchOutcome> {
   try {
     const payload = await fetchAllowlistedJson(url);
@@ -601,21 +600,21 @@ export async function getSecurityAdvisories(): Promise<SecurityAdvisoriesResult>
       "Ubuntu Security Notices (USN)",
       UBUNTU_USN_URL,
       parseUbuntuNotices,
-      fetchedAt
+      fetchedAt,
     ),
     fetchSourceSafely(
       "cisa-kev",
       "CISA Known Exploited (KEV)",
       CISA_KEV_URL,
       parseCisaKev,
-      fetchedAt
+      fetchedAt,
     ),
     fetchSourceSafely(
       "nvd-cve",
       "NIST NVD CVE Feed",
       nvdUrl,
       parseNvdCves,
-      fetchedAt
+      fetchedAt,
     ),
   ]);
 

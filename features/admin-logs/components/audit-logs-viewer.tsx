@@ -733,7 +733,7 @@ export function AuditLogsViewer({
                 open={selectedRow !== null}
                 onOpenChange={(open) => !open && setSelectedRow(null)}
             >
-                <DialogContent className="sm:max-w-xl">
+                <DialogContent className="sm:max-w-2xl">
                     <DialogHeader>
                         <DialogTitle>
                             {t("auditLogs.dialogTitle")} #{selectedRow?.id}
@@ -746,9 +746,9 @@ export function AuditLogsViewer({
                     </DialogHeader>
 
                     {selectedRow && (
-                        <div className="space-y-3 text-xs">
-                            <div className="grid grid-cols-2 gap-2 rounded-lg border bg-muted/30 p-3">
-                                <div>
+                        <div className="min-w-0 space-y-3 text-xs">
+                            <div className="grid grid-cols-1 gap-2 rounded-lg border bg-muted/30 p-3 sm:grid-cols-2">
+                                <div className="min-w-0 break-words">
                                     <span className="text-muted-foreground">
                                         {t("auditLogs.detailActor")}:
                                     </span>{" "}
@@ -757,7 +757,7 @@ export function AuditLogsViewer({
                                             t("auditLogs.systemActor")}
                                     </span>
                                 </div>
-                                <div>
+                                <div className="min-w-0 break-words">
                                     <span className="text-muted-foreground">
                                         {t("auditLogs.detailStatus")}:
                                     </span>{" "}
@@ -766,7 +766,7 @@ export function AuditLogsViewer({
                                             selectedRow.status}
                                     </span>
                                 </div>
-                                <div>
+                                <div className="min-w-0 break-words">
                                     <span className="text-muted-foreground">
                                         {t("auditLogs.detailResource")}:
                                     </span>{" "}
@@ -777,7 +777,7 @@ export function AuditLogsViewer({
                                             : ""}
                                     </span>
                                 </div>
-                                <div>
+                                <div className="min-w-0 break-words">
                                     <span className="text-muted-foreground">
                                         {t("auditLogs.detailIp")}:
                                     </span>{" "}
@@ -788,16 +788,16 @@ export function AuditLogsViewer({
                             </div>
 
                             {detailChips.length > 0 && (
-                                <div className="flex flex-wrap gap-1.5">
+                                <div className="flex min-w-0 flex-wrap gap-1.5">
                                     {detailChips.map((chip) => (
                                         <span
                                             key={chip.label}
-                                            className="inline-flex max-w-full items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 text-[11px]"
+                                            className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 text-[11px]"
                                         >
-                                            <span className="font-medium text-muted-foreground">
+                                            <span className="shrink-0 font-medium text-muted-foreground">
                                                 {chip.label}:
                                             </span>
-                                            <span className="truncate font-mono text-foreground">
+                                            <span className="min-w-0 truncate font-mono text-foreground">
                                                 {chip.value}
                                             </span>
                                         </span>
@@ -805,8 +805,8 @@ export function AuditLogsViewer({
                                 </div>
                             )}
 
-                            <div className="space-y-1">
-                                <div className="flex items-center justify-between">
+                            <div className="min-w-0 space-y-1.5">
+                                <div className="flex items-center justify-between gap-2">
                                     <Label>{t("auditLogs.detailPayload")}</Label>
                                     {selectedRow.details && (
                                         <Button
@@ -837,7 +837,7 @@ export function AuditLogsViewer({
                                         </Button>
                                     )}
                                 </div>
-                                <pre className="max-h-72 overflow-auto rounded-lg border bg-muted/40 p-3 font-mono text-xs leading-relaxed">
+                                <pre className="max-h-72 w-full max-w-full overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-muted/40 p-3 font-mono text-xs leading-relaxed">
                                     {selectedRow.details
                                         ? JSON.stringify(
                                               selectedRow.details,
